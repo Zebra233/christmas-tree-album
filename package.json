@@ -1,0 +1,18 @@
+{
+  "name": "christmas-tree-album",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Romantic 3D interactive Christmas tree with hanging Polaroid couple photos",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
