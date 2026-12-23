@@ -777,7 +777,7 @@ export function createDecorations(initialTheme, isMobile) {
   const targetSec = new THREE.Color(initialTheme.lightSecondary);
   const targetDust = new THREE.Color(initialTheme.lightWarm);
   const targetHalo = new THREE.Color(initialTheme.starGlow);
-  const dimColor = new THREE.Color('#283854');
+  const dimColor = new THREE.Color('#787268');
   const outColor = new THREE.Color();
   const mixedColor = new THREE.Color();
   const ivoryTint = new THREE.Color('#fff9ec');

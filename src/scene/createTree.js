@@ -19,6 +19,14 @@ export function getTreeRadiusAt(y) {
 }
 
 /**
+ * Outer botanical foliage tip radius matching real multi-angle fir sprays on both desktop & mobile.
+ */
+export function getOuterFoliageRadiusAt(y) {
+  const t = THREE.MathUtils.clamp((y - TREE_BASE_Y) / TREE_HEIGHT, 0, 1);
+  return getTreeRadiusAt(y) + THREE.MathUtils.lerp(0.24, 0.10, t);
+}
+
+/**
  * Deterministic PRNG (mulberry32) so every device renders the exact same curated fir tree.
  */
 function createRng(seed = 20261225) {
@@ -32,179 +40,106 @@ function createRng(seed = 20261225) {
 }
 
 /**
- * Paint a dense botanical Nordmann fir spray texture (768x768) in two passes:
- * 1) Dark dense under-layer so silhouettes are lush with zero ragged gaps
- * 2) Swept-forward glossy upper needles with waxy midrib highlights & delicate tip frost
+ * Load a pre-processed botanical branch cutout texture (RGB-dilated RGBA PNG to avoid mip white fringes).
  */
-function createFirSprayTexture(size = 768) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, size, size);
-
-  const rand = createRng(51982);
-  const cx = size * 0.5;
-
-  // Helper to paint one plush needle twig shoot
-  function paintShoot(x0, y0, x1, y1, widthScale, isUnderLayer) {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    const count = Math.max(14, Math.round((len / size) * (isUnderLayer ? 120 : 145)));
-
-    for (let i = 0; i < count; i++) {
-      const u = i / (count - 1);
-      const px = x0 + dx * u;
-      const py = y0 + dy * u;
-      // Fuller needles in the middle of the shoot, tapering neatly near stem tip
-      const env = Math.sin(Math.pow(u, 0.72) * Math.PI * 0.96);
-      const nLen = (size * 0.048 + rand() * size * 0.022) * (0.38 + env * 0.78) * widthScale;
-
-      for (const side of [-1, 1]) {
-        const sweep = 0.62 + u * 0.28 + (rand() - 0.5) * 0.28;
-        const nAng = angle + side * (Math.PI * 0.5 - sweep * 0.68);
-        const nx = px + Math.cos(nAng) * nLen;
-        const ny = py + Math.sin(nAng) * nLen;
-
-        if (isUnderLayer) {
-          ctx.strokeStyle = rand() > 0.45 ? '#102e20' : '#0b2217';
-          ctx.lineWidth = (size / 256) * (2.6 + rand() * 1.1);
-        } else {
-          // Rich authentic Nordmann fir / classic Christmas pine green palette
-          const r = rand();
-          const tipLift = u * 0.25;
-          if (r + tipLift > 0.96) {
-            ctx.strokeStyle = '#628a4f'; // soft sunlit pine tip
-          } else if (r + tipLift > 0.68) {
-            ctx.strokeStyle = '#366838'; // lush upper spruce green
-          } else if (r > 0.32) {
-            ctx.strokeStyle = '#1f4c28'; // deep classic Christmas fir green
-          } else {
-            ctx.strokeStyle = '#13331b'; // warm pine shadow
-          }
-          ctx.lineWidth = (size / 256) * (1.55 + rand() * 0.75);
-        }
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(nx, ny);
-        ctx.stroke();
-
-        // Thin waxy specular ridge line down bright top needles
-        if (!isUnderLayer && rand() > 0.62) {
-          ctx.strokeStyle = 'rgba(205, 228, 192, 0.24)';
-          ctx.lineWidth = (size / 256) * 0.45;
-          ctx.beginPath();
-          ctx.moveTo(px + Math.cos(nAng) * nLen * 0.16, py + Math.sin(nAng) * nLen * 0.16);
-          ctx.lineTo(px + Math.cos(nAng) * nLen * 0.85, py + Math.sin(nAng) * nLen * 0.85);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Woody reddish-brown inner twig stem
-    if (!isUnderLayer) {
-      ctx.strokeStyle = '#473022';
-      ctx.lineWidth = (size / 256) * (2.4 * widthScale);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
-    }
-  }
-
-  // Pass 1: plush dark under-layer twigs
-  const rows = 10;
-  for (let pass = 0; pass < 2; pass++) {
-    const isUnder = pass === 0;
-    for (let r = 0; r < rows; r++) {
-      const t = r / (rows - 1);
-      const y = size * (0.93 - t * 0.74);
-      const spread = size * (0.43 * Math.pow(1 - t * 0.76, 0.85) + 0.05);
-      const lift = spread * (0.44 + (rand() - 0.5) * 0.1);
-      for (const side of [-1, 1]) {
-        paintShoot(
-          cx,
-          y + (rand() - 0.5) * size * 0.015,
-          cx + side * spread * (0.9 + rand() * 0.16),
-          y - lift,
-          1.05 - t * 0.25,
-          isUnder
-        );
-      }
-    }
-    // Central main leader shoot
-    paintShoot(cx, size * 0.96, cx, size * 0.06, 1.05, isUnder);
-  }
-
-  // Subtle snowy frost kiss across the outer upper tips of the spray
-  for (let i = 0; i < 160; i++) {
-    const a = rand() * Math.PI;
-    const rad = size * (0.14 + rand() * 0.32);
-    const sx = cx + Math.cos(a) * rad * 0.94;
-    const sy = size * 0.56 - Math.sin(a) * rad * 0.96 + (rand() - 0.5) * size * 0.05;
-    const r = size * (0.007 + rand() * 0.016);
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    g.addColorStop(0, `rgba(244, 248, 252, ${0.12 + rand() * 0.16})`);
-    g.addColorStop(1, 'rgba(244, 248, 252, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/**
- * Tileable deep pine-needle texture for the inner core so even gaps look like dense foliage.
- */
-function createInnerNeedleTile() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const rand = createRng(9931);
-
-  ctx.fillStyle = '#091f15';
-  ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 1600; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const len = 10 + rand() * 14;
-    const ang = -Math.PI / 2 + (rand() - 0.5) * 1.9;
-    const c = rand();
-    ctx.strokeStyle = c > 0.7 ? '#1d4d35' : c > 0.35 ? '#123624' : '#0a2217';
-    ctx.lineWidth = 1.6 + rand() * 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
+function loadBranchTexture(loader, path, anisotropy) {
+  const tex = loader.load(path);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = anisotropy;
   return tex;
 }
 
 /**
- * 3D V-shaped dihedral needle spray geometry (two curved wings meeting along central twig)
- * with outward-and-up tilted normals so every spray shades like a fluffy 3D volume instead
- * of a flat cardboard card!
+ * Shared AAA foliage material (SpeedTree / WardenWood style):
+ * - Macro-photographed fir/spruce cutout with zero white halo
+ * - Fragment-level conical normal transfer blended 78% toward smooth outward tree cone normal
+ *   (completely removes dark undersides & flat horizontal zebra shelves!)
+ * - Soft foliage self-bounce + warm subsurface glow from interior fairy lights
  */
-function createCurvedDihedralSprayGeometry() {
-  const segX = 2; // 2 wings meeting along spine (8 tris instead of 32 — 4x faster!)
+function createFoliageMaterial(map, boughUniforms, tintHex) {
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    alphaTest: 0.26,
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.78,
+    metalness: 0.0,
+    envMapIntensity: 0.12,
+    color: new THREE.Color(tintHex),
+    emissive: new THREE.Color('#000000'),
+    emissiveIntensity: 1.0,
+  });
+
+  mat.customProgramCacheKey = () => 'fir-conical-foliage-v2';
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBulbGlowColor = boughUniforms.uBulbGlowColor;
+    shader.uniforms.uLitProgress = boughUniforms.uLitProgress;
+    shader.uniforms.uAudioBoost = boughUniforms.uAudioBoost;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aBulbGlow;
+        attribute float aTierT;
+        varying float vBulbGlow;
+        varying float vTierT;
+        varying vec3 vConeViewNormal;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vBulbGlow = aBulbGlow;
+        vTierT = aTierT;
+        vec4 _fw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          _fw = instanceMatrix * _fw;
+        #endif
+        _fw = modelMatrix * _fw;
+        vec3 _coneDir = normalize(vec3(_fw.x, max(length(_fw.xz), 0.14) * 0.44 + 0.20, _fw.z));
+        vConeViewNormal = normalize((viewMatrix * vec4(_coneDir, 0.0)).xyz);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uBulbGlowColor;
+        uniform float uLitProgress;
+        uniform float uAudioBoost;
+        varying float vBulbGlow;
+        varying float vTierT;
+        varying vec3 vConeViewNormal;`
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        // Blend BOTH front & back faces smoothly toward outward-upward tree cone normal
+        // so the evergreen crown shades as a plush continuous 3D volume with zero black undersides
+        normal = normalize(mix(normal, normalize(vConeViewNormal), 0.78));`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float firLit = smoothstep(vTierT * 0.70, vTierT * 0.70 + 0.24, uLitProgress);
+        // Gentle deep-forest self-bounce + warm translucent fairy-light wrap inside pine needles
+        totalEmissiveRadiance += diffuseColor.rgb * 0.22;
+        totalEmissiveRadiance += diffuseColor.rgb * uBulbGlowColor * vBulbGlow * firLit * (0.74 + 0.22 * uAudioBoost);`
+      );
+  };
+
+  return mat;
+}
+
+/**
+ * 3D arched V-cup needle spray geometry (8 tris per spray for blazing 60 FPS on mobile Safari).
+ * Gives delicate side-profile curvature and gravity droop without bulky shelf flatness.
+ */
+function createCurvedDihedralSprayGeometry(cupDepth = 0.24, droop = 0.16) {
+  const segX = 2;
   const segY = 2;
   const positions = [];
   const normals = [];
@@ -213,20 +148,18 @@ function createCurvedDihedralSprayGeometry() {
 
   for (let iy = 0; iy <= segY; iy++) {
     const v = iy / segY; // 0 base -> 1 tip
-    // With X-pitch ~+81°, local +Z points downward (-Y) and local -Z points upward (+Y):
-    // Natural gravity droop bows toward +Z, then gentle tip curl lifts slightly toward -Z
-    const zDroop = Math.sin(v * Math.PI * 0.78) * 0.14 - Math.pow(v, 3) * 0.06;
+    // Natural gravity arch bowing slightly outward/downward (+Z), gently curling tip slightly upward (-Z)
+    const zDroop = Math.sin(v * Math.PI * 0.80) * droop - Math.pow(v, 3) * (droop * 0.45);
     const yPos = v;
 
     for (let ix = 0; ix <= segX; ix++) {
       const u = ix / segX; // 0 left -> 1 right
       const xCentered = u - 0.5;
-      // Shallow open-upward V cross-section along spine (wings lift toward local -Z / world +Y)
-      const vLift = -Math.abs(xCentered) * 0.30;
+      // Soft curved botanical cup across spray wings
+      const vLift = -Math.abs(xCentered) * cupDepth;
       positions.push(xCentered, yPos, zDroop + vLift);
 
-      // Volume-bent normal pointing upward (local -Z -> world +Y) and slightly outward so moonlight shines warmly on needle tops
-      const n = new THREE.Vector3(xCentered * 0.5, 0.25 + v * 0.22, -0.92).normalize();
+      const n = new THREE.Vector3(xCentered * 0.65, 0.30 + v * 0.25, -0.88).normalize();
       normals.push(n.x, n.y, n.z);
       uvs.push(u, v);
     }
@@ -427,18 +360,18 @@ function createStarGlowBillboard(initialColor) {
         float d = length(p) * 2.0; // 0 center -> 1 quad edge
         if (d > 1.0) discard;
 
-        float mask = smoothstep(1.0, 0.58, d);
-        float core = exp(-d * d * 24.0);
-        float halo = exp(-d * d * 5.2) * 0.44;
+        float mask = smoothstep(1.0, 0.54, d);
+        float core = exp(-d * d * 28.0);
+        float halo = exp(-d * d * 7.2) * 0.26;
 
         float ang = atan(p.y, p.x);
         float r = max(length(p), 0.0001);
-        float spikeMain = pow(max(0.0, abs(cos(ang * 2.0))), 64.0) * exp(-r * 6.0) * 0.58;
-        float spikeDiag = pow(max(0.0, abs(cos(ang * 2.0 + 0.785398))), 96.0) * exp(-r * 9.5) * 0.28;
+        float spikeMain = pow(max(0.0, abs(cos(ang * 2.0))), 104.0) * exp(-r * 6.8) * 0.52;
+        float spikeDiag = pow(max(0.0, abs(cos(ang * 2.0 + 0.785398))), 136.0) * exp(-r * 10.5) * 0.24;
 
         float energy = max(0.0, (core + halo + spikeMain + spikeDiag) * mask * uIntensity);
-        vec3 warmCore = vec3(1.0, 0.97, 0.88);
-        vec3 col = max(vec3(0.0), mix(uGlowColor, warmCore, clamp(core * 0.75 + spikeMain * 0.55, 0.0, 1.0)));
+        vec3 warmCore = vec3(1.0, 0.96, 0.86);
+        vec3 col = max(vec3(0.0), mix(uGlowColor, warmCore, clamp(core * 0.65 + spikeMain * 0.5, 0.0, 1.0)));
         // Strict non-negative additive RGB with alpha=1.0 prevents darkening artifacts mathematically
         gl_FragColor = vec4(col * energy, 1.0);
       }
@@ -454,6 +387,8 @@ export function createChristmasTree(initialTheme, isMobile) {
   group.name = 'ChristmasTree';
 
   const rand = createRng(42191);
+  const texLoader = new THREE.TextureLoader();
+  const maxAniso = isMobile ? 4 : 8;
 
   // 1. Plush quilted ivory tree skirt + gold hem hiding the stand
   group.add(createTreeSkirt());
@@ -470,13 +405,18 @@ export function createChristmasTree(initialTheme, isMobile) {
     trunkMat
   );
   trunk.position.y = (TREE_HEIGHT + 0.05) / 2;
-  trunk.castShadow = !isMobile;
-  trunk.receiveShadow = true;
+  trunk.receiveShadow = false;
   group.add(trunk);
 
-  // 3. Textured deep-foliage inner cone (uses dense tiled needle texture, never a flat solid green cone!)
-  const innerTex = createInnerNeedleTile();
-  const innerGeo = new THREE.CylinderGeometry(0.05, TREE_BASE_RADIUS * 0.62, TREE_HEIGHT * 0.94, 24, 16, false);
+  // 3. Dense photorealistic inner pine-needle canopy cone (zero black voids between boughs!)
+  const innerTex = texLoader.load('./textures/fir-inner-tile.jpg');
+  innerTex.wrapS = THREE.RepeatWrapping;
+  innerTex.wrapT = THREE.RepeatWrapping;
+  innerTex.repeat.set(5, 4);
+  innerTex.colorSpace = THREE.SRGBColorSpace;
+  innerTex.anisotropy = maxAniso;
+
+  const innerGeo = new THREE.CylinderGeometry(0.05, TREE_BASE_RADIUS * 0.65, TREE_HEIGHT * 0.92, 24, 16, false);
   const ip = innerGeo.attributes.position;
   for (let i = 0; i < ip.count; i++) {
     const x = ip.getX(i);
@@ -484,10 +424,10 @@ export function createChristmasTree(initialTheme, isMobile) {
     const z = ip.getZ(i);
     const r = Math.hypot(x, z);
     if (r > 0.04) {
-      const worldY = y + TREE_BASE_Y + TREE_HEIGHT * 0.47;
-      const targetR = getTreeRadiusAt(worldY) * 0.64;
+      const worldY = y + TREE_BASE_Y + TREE_HEIGHT * 0.46;
+      const targetR = getTreeRadiusAt(worldY) * 0.67;
       const ang = Math.atan2(z, x);
-      const bump = 0.88 + 0.16 * Math.sin(worldY * 7.4 + ang * 7.0);
+      const bump = 0.88 + 0.14 * Math.sin(worldY * 7.2 + ang * 7.0);
       ip.setX(i, Math.cos(ang) * targetR * bump);
       ip.setZ(i, Math.sin(ang) * targetR * bump);
     }
@@ -495,19 +435,20 @@ export function createChristmasTree(initialTheme, isMobile) {
   innerGeo.computeVertexNormals();
   const innerCoreMat = new THREE.MeshStandardMaterial({
     map: innerTex,
-    color: '#1b4731',
-    emissive: '#071810',
-    emissiveIntensity: 0.35,
-    roughness: 0.95,
+    color: '#6b8861',
+    emissive: '#0c2314',
+    emissiveIntensity: 0.48,
+    roughness: 0.94,
     metalness: 0.0,
+    envMapIntensity: 0.06,
   });
   const innerCore = new THREE.Mesh(innerGeo, innerCoreMat);
-  innerCore.position.y = TREE_BASE_Y + TREE_HEIGHT * 0.47;
+  innerCore.position.y = TREE_BASE_Y + TREE_HEIGHT * 0.46;
   group.add(innerCore);
 
-  // 4. Procedural whorls of curved wooden branches + dense 3D V-shaped fir needle sprays
-  const sprayTex = createFirSprayTexture(isMobile ? 512 : 512);
-  const sprayGeo = createCurvedDihedralSprayGeometry();
+  // 4. Dual-layer photorealistic botanical Nordmann fir / Norway spruce foliage
+  const fullTex = loadBranchTexture(texLoader, './textures/fir-spray-full.png', maxAniso);
+  const mainTex = loadBranchTexture(texLoader, './textures/fir-spray-main.png', maxAniso);
 
   const boughUniforms = {
     uBulbGlowColor: { value: new THREE.Color(initialTheme.treeGlow) },
@@ -515,197 +456,228 @@ export function createChristmasTree(initialTheme, isMobile) {
     uAudioBoost: { value: 0 },
   };
 
-  const boughMat = new THREE.MeshStandardMaterial({
-    map: sprayTex,
-    alphaTest: 0.36,
-    side: THREE.DoubleSide,
-    roughness: 0.82,
-    metalness: 0.0,
-    envMapIntensity: 0.20,
-    color: new THREE.Color('#eef2e6'),
-    emissive: new THREE.Color('#0f2612'),
-    emissiveIntensity: 0.28,
-  });
+  const fullMat = createFoliageMaterial(fullTex, boughUniforms, '#e4ede0');
+  const mainMat = createFoliageMaterial(mainTex, boughUniforms, '#edf3e7');
 
-  // Inject baked interior fairy-light bounce glow into every needle spray!
-  boughMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uBulbGlowColor = boughUniforms.uBulbGlowColor;
-    shader.uniforms.uLitProgress = boughUniforms.uLitProgress;
-    shader.uniforms.uAudioBoost = boughUniforms.uAudioBoost;
+  const fullGeo = createCurvedDihedralSprayGeometry(0.24, 0.14);
+  const mainGeo = createCurvedDihedralSprayGeometry(0.20, 0.18);
 
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float aBulbGlow;
-        attribute float aTierT;
-        varying float vBulbGlow;
-        varying float vTierT;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vBulbGlow = aBulbGlow;
-        vTierT = aTierT;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform vec3 uBulbGlowColor;
-        uniform float uLitProgress;
-        uniform float uAudioBoost;
-        varying float vBulbGlow;
-        varying float vTierT;`
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        float firLit = smoothstep(vTierT * 0.70, vTierT * 0.70 + 0.24, uLitProgress);
-        // Multiply by actual needle albedo (diffuseColor.rgb) so bulbs cast rich warm light
-        // across pine textures instead of washing branches into flat pastel silhouettes!
-        totalEmissiveRadiance += diffuseColor.rgb * uBulbGlowColor * vBulbGlow * firLit * (0.65 + 0.22 * uAudioBoost);`
-      );
+  const layers = {
+    full: { matrices: [], colors: [], centers: [], tierTs: [], geo: fullGeo, mat: fullMat },
+    main: { matrices: [], colors: [], centers: [], tierTs: [], geo: mainGeo, mat: mainMat },
   };
+  const limbMatrices = [];
 
-  const sprayMatrices = [];
-  const sprayColors = [];
-  const sprayCenters = []; // world pos for baking garland light
-  const sprayTierTs = [];
-
-  const whorls = isMobile ? 15 : 18;
+  const whorls = isMobile ? 17 : 20;
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
   const goldenAngle = 2.3999632;
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const limbDir = new THREE.Vector3();
+  const limbQuat = new THREE.Quaternion();
+  const limbScale = new THREE.Vector3();
+  const limbPos = new THREE.Vector3();
+  const limbMat4 = new THREE.Matrix4();
+
+  function pushSpray(layerKey, pos, yaw, pitch, stemTwist, sideTilt, sprayW, sprayLen, lum, t, tintR = 0.94, tintG = 1.02, tintB = 0.88) {
+    dummy.position.copy(pos);
+    dummy.rotation.set(0, 0, 0);
+    dummy.rotation.order = 'YXZ';
+    dummy.rotation.y = yaw;
+    dummy.rotation.x = pitch;
+    dummy.rotateZ(sideTilt);
+    // Genuine twist around the spray's own woody stem axis (eliminates flat horizontal pancake shelves!)
+    dummy.rotateY(stemTwist);
+    dummy.scale.set(sprayW, sprayLen, sprayLen);
+    dummy.updateMatrix();
+
+    const L = layers[layerKey];
+    L.matrices.push(dummy.matrix.clone());
+    tmpColor.setRGB(lum * tintR, lum * tintG, lum * tintB);
+    L.colors.push(tmpColor.clone());
+
+    const center = dummy.position.clone().addScaledVector(
+      new THREE.Vector3(Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)),
+      sprayLen * 0.45
+    );
+    L.centers.push(center);
+    L.tierTs.push(t);
+  }
 
   for (let w = 0; w < whorls; w++) {
     const t = w / (whorls - 1); // 0 bottom skirt -> 1 upper crown
     const y = TREE_BASE_Y + t * (TREE_HEIGHT - 0.14);
     const maxR = getTreeRadiusAt(y);
+    // Keep desktop & mobile outer silhouettes closely matched so Polaroids nestle neatly on every screen
     const boughCount = Math.max(5, Math.round((isMobile ? 9 : 11) * (1 - t * 0.56) + 3));
     const whorlRot = w * goldenAngle;
 
     for (let b = 0; b < boughCount; b++) {
-      const baseAngle = whorlRot + (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.22;
+      const baseAngle = whorlRot + (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.24;
       const dirX = Math.cos(baseAngle);
       const dirZ = Math.sin(baseAngle);
 
-      const branchLen = maxR * (0.9 + rand() * 0.1);
-      const droopFactor = THREE.MathUtils.lerp(0.24, 0.05, t);
+      const branchLen = maxR * (0.86 + rand() * 0.18);
+      const droopFactor = THREE.MathUtils.lerp(0.26, 0.04, t);
       const p0 = new THREE.Vector3(dirX * 0.08, y, dirZ * 0.08);
-      const p1 = new THREE.Vector3(dirX * branchLen * 0.58, y - branchLen * droopFactor, dirZ * branchLen * 0.58);
-      const p2 = new THREE.Vector3(dirX * branchLen, y - branchLen * droopFactor * 0.55 + (t > 0.65 ? 0.09 : 0.03), dirZ * branchLen);
+      const p1 = new THREE.Vector3(dirX * branchLen * 0.56, y - branchLen * droopFactor, dirZ * branchLen * 0.56);
+      const p2 = new THREE.Vector3(
+        dirX * branchLen,
+        y - branchLen * droopFactor * 0.52 + (t > 0.62 ? 0.10 : 0.01),
+        dirZ * branchLen
+      );
       const bCurve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
 
-      // Sculpted fuller overlapping sprays (fewer draws, richer silhouette, minimal overdraw)
-      const spraysAlong = t > 0.72 ? 2 : isMobile ? 2 : 3;
+      // Subtle woody primary inner branch limb reaching outward from trunk
+      if (t < 0.85 && (b % 2 === 0 || !isMobile)) {
+        const limbEnd = bCurve.getPoint(0.76);
+        limbDir.subVectors(limbEnd, p0);
+        const lLen = limbDir.length();
+        limbPos.addVectors(p0, limbEnd).multiplyScalar(0.5);
+        limbQuat.setFromUnitVectors(yAxis, limbDir.normalize());
+        const thick = THREE.MathUtils.lerp(1.0, 0.42, t);
+        limbScale.set(thick, lLen, thick);
+        limbMat4.compose(limbPos, limbQuat, limbScale);
+        limbMatrices.push(limbMat4.clone());
+      }
 
-      for (let s = 0; s < spraysAlong; s++) {
-        const u = spraysAlong === 1 ? 0.55 : spraysAlong === 2 ? 0.34 + s * 0.44 : 0.22 + s * 0.31;
+      const yawBase = Math.atan2(dirX, dirZ);
+
+      // 1) Inner-to-mid lush Norway spruce volume fan (full texture, multi-angle stem twist!)
+      const innerCount = t > 0.72 ? 1 : 2;
+      for (let s = 0; s < innerCount; s++) {
+        const u = innerCount === 1 ? 0.24 : 0.14 + s * 0.28;
         const pos = bCurve.getPoint(u);
         const tangent = bCurve.getTangent(u);
+        const yaw = Math.atan2(tangent.x, tangent.z) + (rand() - 0.5) * 0.22;
+        const pitch = THREE.MathUtils.lerp(1.28, 0.76, Math.pow(t, 1.0)) + (rand() - 0.5) * 0.34;
+        const twistSign = (w + b + s) % 2 === 0 ? 1 : -1;
+        const stemTwist = twistSign * (0.28 + rand() * 0.40);
+        const sprayLen = Math.min(
+          branchLen * (0.56 - u * 0.10) + 0.22,
+          THREE.MathUtils.lerp(0.86, 0.40, t)
+        ) * (0.90 + rand() * 0.20);
+        const sprayW = sprayLen * (1.06 + rand() * 0.24);
+        const lum = THREE.MathUtils.lerp(0.68, 0.92, u) * (0.90 + t * 0.16) * (0.92 + rand() * 0.16);
+        pushSpray('full', pos, yaw, pitch, stemTwist, (rand() - 0.5) * 0.20, sprayW, sprayLen, lum, t, 0.92, 1.0, 0.88);
+      }
 
-        const subSides = !isMobile && u > 0.32 && u < 0.72 && t < 0.62 && b % 2 === 0 ? [-1, 0, 1] : [0];
-        for (const side of subSides) {
-          const sideYaw = side * (0.5 + rand() * 0.2);
-          const sprayLen = Math.min(
-            branchLen * (0.64 - u * 0.14) + 0.2,
-            THREE.MathUtils.lerp(0.92, 0.42, t) * (side === 0 ? 1.0 : 0.84)
-          ) * (0.9 + rand() * 0.2);
-          const sprayW = sprayLen * (1.02 + rand() * 0.26);
+      // 2) Angled cross-filler spray on alternate lower/mid boughs (breaks up horizontal whorl gaps completely!)
+      if (t < 0.78 && (b % 2 === 0 || (!isMobile && b % 3 === 1))) {
+        const pos = bCurve.getPoint(0.42 + rand() * 0.12);
+        const crossSign = (w + b) % 2 === 0 ? 1 : -1;
+        const yaw = yawBase + crossSign * (0.26 + rand() * 0.22);
+        const pitch = THREE.MathUtils.lerp(1.52, 0.92, t) + (rand() - 0.5) * 0.24;
+        const stemTwist = crossSign * (0.62 + rand() * 0.36);
+        const sprayLen = THREE.MathUtils.lerp(0.76, 0.38, t) * (0.88 + rand() * 0.18);
+        const sprayW = sprayLen * (0.98 + rand() * 0.20);
+        const lum = THREE.MathUtils.lerp(0.78, 1.0, t) * (0.90 + rand() * 0.16);
+        pushSpray('full', pos, yaw, pitch, stemTwist, crossSign * 0.18, sprayW, sprayLen, lum, t, 0.90, 1.02, 0.87);
+      }
 
-          dummy.position.copy(pos);
-          if (side !== 0) {
-            const perpX = -dirZ * side;
-            const perpZ = dirX * side;
-            dummy.position.x += perpX * 0.07;
-            dummy.position.z += perpZ * 0.07;
-            dummy.position.y += (rand() - 0.5) * 0.05;
-          }
-
-          dummy.rotation.order = 'YXZ';
-          const yaw = Math.atan2(tangent.x, tangent.z) + sideYaw;
-          const pitch = THREE.MathUtils.lerp(1.42, 0.78, Math.pow(t, 1.08)) + (rand() - 0.5) * 0.15 - (side === 0 ? 0.05 : 0.0);
-          dummy.rotation.y = yaw;
-          dummy.rotation.x = pitch;
-          dummy.rotation.z = side * 0.16 + (rand() - 0.5) * 0.18;
-          dummy.scale.set(sprayW, sprayLen, sprayLen);
-          dummy.updateMatrix();
-          sprayMatrices.push(dummy.matrix.clone());
-
-          const depthShade = THREE.MathUtils.lerp(0.72, 1.12, u);
-          const tierLift = 0.90 + t * 0.18;
-          const jitter = 0.93 + rand() * 0.14;
-          const lum = depthShade * tierLift * jitter;
-          tmpColor.setRGB(lum * 0.92, lum * 1.04, lum * 0.78);
-          sprayColors.push(tmpColor.clone());
-
-          const center = dummy.position.clone().addScaledVector(
-            new THREE.Vector3(Math.sin(yaw), 0.1, Math.cos(yaw)),
-            sprayLen * 0.45
-          );
-          sprayCenters.push(center);
-          sprayTierTs.push(t);
+      // 3) Outer crisp feathery Nordmann fir tip sprays (defines the natural evergreen silhouette!)
+      const tipSides = t < 0.65 && (b % 2 === 0 || !isMobile) ? [-1, 0, 1] : [0];
+      for (const side of tipSides) {
+        const u = side === 0 ? (t > 0.72 ? 0.50 : 0.64) : 0.52;
+        const pos = bCurve.getPoint(u);
+        if (side !== 0) {
+          pos.x += -dirZ * side * 0.08;
+          pos.z += dirX * side * 0.08;
+          pos.y += (rand() - 0.5) * 0.06;
         }
+        const tangent = bCurve.getTangent(u);
+        const yaw = Math.atan2(tangent.x, tangent.z) + side * (0.48 + rand() * 0.20) + (rand() - 0.5) * 0.12;
+        // Gently drooping lower tips, lifting upper crown tips — varied so zero flat shelf lines!
+        const basePitch = side === 0
+          ? THREE.MathUtils.lerp(1.48, 0.76, Math.pow(t, 0.96))
+          : THREE.MathUtils.lerp(1.36, 0.86, t);
+        const pitch = basePitch + (rand() - 0.5) * 0.28;
+        const stemTwist = side !== 0
+          ? side * (0.42 + rand() * 0.28)
+          : (((w + b) % 2 === 0 ? 1 : -1) * (0.18 + rand() * 0.34));
+        const sprayLen = Math.min(
+          branchLen * (side === 0 ? 0.44 : 0.38) + 0.26,
+          THREE.MathUtils.lerp(0.84, 0.38, t) * (side === 0 ? 1.0 : 0.84)
+        ) * (0.90 + rand() * 0.18);
+        const sprayW = sprayLen * (1.02 + rand() * 0.20);
+        const lum = (side === 0 ? 1.06 : 0.96) * (0.92 + t * 0.14) * (0.92 + rand() * 0.16);
+        pushSpray('main', pos, yaw, pitch, stemTwist, side * 0.16 + (rand() - 0.5) * 0.14, sprayW, sprayLen, lum, t, 0.95, 1.04, 0.86);
       }
     }
   }
 
-  // Soft lush crown tuft hugging the very top leader stem
+  // Soft lush crown tuft hugging the very top leader stem right below star collar
   for (let ring = 0; ring < 2; ring++) {
-    const cnt = ring === 0 ? 5 : 5;
+    const cnt = ring === 0 ? 5 : 6;
     for (let i = 0; i < cnt; i++) {
-      const a = (i / cnt) * Math.PI * 2 + ring * 0.5;
-      dummy.position.set(Math.cos(a) * (0.04 + ring * 0.02), TREE_TOP_Y - (0.28 + ring * 0.22), Math.sin(a) * (0.04 + ring * 0.02));
-      dummy.rotation.order = 'YXZ';
-      dummy.rotation.y = a;
-      dummy.rotation.x = 0.34 + ring * 0.28;
-      dummy.rotation.z = 0;
+      const a = (i / cnt) * Math.PI * 2 + ring * 0.52;
+      const pos = new THREE.Vector3(
+        Math.cos(a) * (0.035 + ring * 0.025),
+        TREE_TOP_Y - (0.26 + ring * 0.22),
+        Math.sin(a) * (0.035 + ring * 0.025)
+      );
       const sc = ring === 0 ? 0.32 : 0.42;
-      dummy.scale.set(sc * 0.95, sc * 1.15, sc);
-      dummy.updateMatrix();
-      sprayMatrices.push(dummy.matrix.clone());
-      sprayColors.push(new THREE.Color('#c2dab4'));
-      sprayCenters.push(dummy.position.clone());
-      sprayTierTs.push(0.96);
+      pushSpray(
+        'main',
+        pos,
+        Math.atan2(Math.cos(a), Math.sin(a)),
+        0.30 + ring * 0.26 + (rand() - 0.5) * 0.10,
+        (i % 2 === 0 ? 1 : -1) * 0.24,
+        0,
+        sc * 0.92,
+        sc * 1.15,
+        1.04,
+        0.96
+      );
     }
   }
 
-  // Build InstancedBufferAttributes for baked garland glow & lighting-ritual tier height
-  const count = sprayMatrices.length;
-  const glowArr = new Float32Array(count).fill(0.18);
-  const tierArr = new Float32Array(sprayTierTs);
-  sprayGeo.setAttribute('aBulbGlow', new THREE.InstancedBufferAttribute(glowArr, 1));
-  sprayGeo.setAttribute('aTierT', new THREE.InstancedBufferAttribute(tierArr, 1));
-
-  const sprayInst = new THREE.InstancedMesh(sprayGeo, boughMat, count);
-  // Inner core + contact shadow ground the tree cleanly without expensive per-needle alpha shadows
-  sprayInst.castShadow = false;
-  sprayInst.receiveShadow = false;
-  for (let i = 0; i < count; i++) {
-    sprayInst.setMatrixAt(i, sprayMatrices[i]);
-    sprayInst.setColorAt(i, sprayColors[i]);
+  // Add subtle instanced primary woody limbs (1 draw call)
+  if (limbMatrices.length > 0) {
+    const limbGeo = new THREE.CylinderGeometry(0.011, 0.032, 1, 5);
+    const limbInst = new THREE.InstancedMesh(limbGeo, trunkMat, limbMatrices.length);
+    for (let i = 0; i < limbMatrices.length; i++) {
+      limbInst.setMatrixAt(i, limbMatrices[i]);
+    }
+    limbInst.instanceMatrix.needsUpdate = true;
+    group.add(limbInst);
   }
-  sprayInst.instanceMatrix.needsUpdate = true;
-  if (sprayInst.instanceColor) sprayInst.instanceColor.needsUpdate = true;
-  group.add(sprayInst);
 
-  // 5. Exquisite Faceted Crystal-Gold Starburst Topper
+  // Build InstancedMesh for both botanical layers (full inner spruce + main outer Nordmann fir)
+  Object.values(layers).forEach((L) => {
+    const count = L.matrices.length;
+    const glowArr = new Float32Array(count).fill(0.14);
+    const tierArr = new Float32Array(L.tierTs);
+    L.geo.setAttribute('aBulbGlow', new THREE.InstancedBufferAttribute(glowArr, 1));
+    L.geo.setAttribute('aTierT', new THREE.InstancedBufferAttribute(tierArr, 1));
+
+    const inst = new THREE.InstancedMesh(L.geo, L.mat, count);
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    for (let i = 0; i < count; i++) {
+      inst.setMatrixAt(i, L.matrices[i]);
+      inst.setColorAt(i, L.colors[i]);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    group.add(inst);
+  });
+
+  // 5. Exquisite Faceted Crystal-Gold Starburst Topper (tuned to stay crisp & jewel-like on iPhone OLED!)
   const starGroup = new THREE.Group();
   starGroup.position.set(0, TREE_TOP_Y + 0.36, 0);
 
   const goldStarMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(initialTheme.starColor),
     emissive: new THREE.Color(initialTheme.starGlow),
-    emissiveIntensity: 0.32,
+    emissiveIntensity: 0.16,
     roughness: 0.16,
     metalness: 0.92,
   });
   const crystalCoreMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#fffaf0'),
     emissive: new THREE.Color(initialTheme.starColor),
-    emissiveIntensity: 0.38,
+    emissiveIntensity: 0.20,
     roughness: 0.08,
     metalness: 0.35,
   });
@@ -725,7 +697,7 @@ export function createChristmasTree(initialTheme, isMobile) {
     roughness: 0.2,
     metalness: 0.95,
     emissive: new THREE.Color(initialTheme.starGlow),
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.12,
   });
   const rayGeo = new THREE.CylinderGeometry(0.004, 0.009, 0.34, 6);
   const pearlGeo = new THREE.SphereGeometry(0.022, 10, 10);
@@ -767,25 +739,27 @@ export function createChristmasTree(initialTheme, isMobile) {
 
   group.add(starGroup);
 
-  // Bake localized proximity glow from fairy bulbs into each fir spray
+  // Bake localized proximity glow from fairy bulbs into BOTH botanical spray layers
   function bakeBulbGlow(bulbList = []) {
     if (!bulbList.length) return;
-    const attr = sprayGeo.getAttribute('aBulbGlow');
-    for (let i = 0; i < count; i++) {
-      const p = sprayCenters[i];
-      let energy = 0.02;
-      for (let j = 0; j < bulbList.length; j++) {
-        const bp = bulbList[j].pos;
-        const dx = p.x - bp.x;
-        const dy = p.y - bp.y;
-        const dz = p.z - bp.z;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > 0.95) continue;
-        energy += 0.014 / (0.08 + d2);
+    Object.values(layers).forEach((L) => {
+      const attr = L.geo.getAttribute('aBulbGlow');
+      for (let i = 0; i < L.centers.length; i++) {
+        const p = L.centers[i];
+        let energy = 0.02;
+        for (let j = 0; j < bulbList.length; j++) {
+          const bp = bulbList[j].pos;
+          const dx = p.x - bp.x;
+          const dy = p.y - bp.y;
+          const dz = p.z - bp.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 0.95) continue;
+          energy += 0.015 / (0.08 + d2);
+        }
+        attr.setX(i, Math.min(0.64, energy));
       }
-      attr.setX(i, Math.min(0.62, energy));
-    }
-    attr.needsUpdate = true;
+      attr.needsUpdate = true;
+    });
   }
 
   const targetStarColor = new THREE.Color(initialTheme.starColor);
@@ -810,13 +784,14 @@ export function createChristmasTree(initialTheme, isMobile) {
     boughUniforms.uLitProgress.value = litProgress;
     boughUniforms.uAudioBoost.value = audioEnergy;
 
+    // Balanced jewel-like star glow that sparkles warmly while keeping facets sharp on mobile HDR/OLED
     const starLit = THREE.MathUtils.smoothstep(litProgress, 0.72, 1.0);
-    const twinkle = 0.94 + 0.06 * Math.sin(elapsed * 3.1) + audioEnergy * 0.16 * starLit;
-    goldStarMat.emissiveIntensity = (0.28 + starLit * 0.95) * twinkle;
-    crystalCoreMat.emissiveIntensity = (0.34 + starLit * 1.15) * twinkle;
-    rayMat.emissiveIntensity = (0.16 + starLit * 0.65) * twinkle;
-    starGlow.uniforms.uIntensity.value = (0.16 + starLit * 0.72) * (0.94 + 0.08 * Math.sin(elapsed * 2.4) + audioEnergy * 0.14);
-    starGlow.uniforms.uScale.value = 1.65 + starLit * 1.05 + audioEnergy * 0.25 * starLit;
+    const twinkle = 0.94 + 0.06 * Math.sin(elapsed * 3.1) + audioEnergy * 0.12 * starLit;
+    goldStarMat.emissiveIntensity = (0.14 + starLit * 0.44) * twinkle;
+    crystalCoreMat.emissiveIntensity = (0.18 + starLit * 0.56) * twinkle;
+    rayMat.emissiveIntensity = (0.09 + starLit * 0.30) * twinkle;
+    starGlow.uniforms.uIntensity.value = (0.06 + starLit * 0.38) * (0.94 + 0.08 * Math.sin(elapsed * 2.4) + audioEnergy * 0.10);
+    starGlow.uniforms.uScale.value = 1.42 + starLit * 0.72 + audioEnergy * 0.14 * starLit;
 
     starGroup.rotation.y = elapsed * 0.32;
   }

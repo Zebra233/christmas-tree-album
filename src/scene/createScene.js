@@ -281,7 +281,7 @@ export function createScene(container, initialTheme, isMobile) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
   renderer.setSize(width, height);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.04;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Soft baked radial contact shadows look cleaner & smoother than blocky shadow-map rectangles
   renderer.shadowMap.enabled = false;
@@ -306,14 +306,14 @@ export function createScene(container, initialTheme, isMobile) {
   controls.autoRotateSpeed = 0.42;
   controls.update();
 
-  // Post-processing with selective soft bloom
+  // Post-processing with selective soft bloom (high threshold keeps star facets sharp on mobile HDR/OLED)
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    isMobile ? 0.24 : 0.30,
-    0.58,
-    0.85
+    isMobile ? 0.14 : 0.17,
+    0.46,
+    0.94
   );
   composer.addPass(bloomPass);
 
@@ -391,9 +391,9 @@ export function createScene(container, initialTheme, isMobile) {
       void main() {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
-        float twinkle = 0.48 + 0.52 * sin(uTime * (0.9 + fract(vPhase) * 1.4) + vPhase * 6.28);
+        float twinkle = max(0.0, 0.52 + 0.48 * sin(uTime * (0.9 + fract(vPhase) * 1.4) + vPhase * 6.28));
         float alpha = smoothstep(0.5, 0.04, d) * twinkle * 0.9;
-        gl_FragColor = vec4(0.95, 0.97, 1.0, alpha);
+        gl_FragColor = vec4(vec3(0.95, 0.97, 1.0) * alpha, 1.0);
       }
     `,
   });
@@ -513,38 +513,38 @@ export function createScene(container, initialTheme, isMobile) {
   shadowMesh.position.y = 0.014;
   scene.add(shadowMesh);
 
-  // Warm-vs-cool balanced lighting rig (keeps foliage rich classic pine green, NOT cyan-mint!)
-  const hemiLight = new THREE.HemisphereLight('#c8d8f0', '#2b3828', 0.92);
+  // Balanced romantic evening lighting rig (keeps fir needles rich classic forest green!)
+  const hemiLight = new THREE.HemisphereLight('#bfd2ee', '#223120', 0.72);
   scene.add(hemiLight);
 
-  const ambientLight = new THREE.AmbientLight('#7a8799', 0.34);
+  const ambientLight = new THREE.AmbientLight('#7a8799', 0.28);
   scene.add(ambientLight);
 
-  const moonLight = new THREE.DirectionalLight('#dde8ff', 1.25);
+  const moonLight = new THREE.DirectionalLight('#d4e4ff', 1.05);
   moonLight.position.set(-7, 13, -6);
   scene.add(moonLight);
 
-  const frontFill = new THREE.DirectionalLight('#fff2df', 0.78);
+  const frontFill = new THREE.DirectionalLight('#fff0d8', 0.70);
   frontFill.position.set(5, 7, 10);
   scene.add(frontFill);
 
-  const backFill = new THREE.DirectionalLight('#c4d6f0', 0.55);
+  const backFill = new THREE.DirectionalLight('#c4d6f0', 0.48);
   backFill.position.set(7, 5, -9);
   scene.add(backFill);
 
-  const treeWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.85, 18, 1.35);
+  const treeWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.75, 18, 1.35);
   treeWarmLight.position.set(3.8, 3.3, 4.2);
   scene.add(treeWarmLight);
 
-  const baseWarmLight = new THREE.PointLight(initialTheme.lightSecondary, 0.6, 16, 1.45);
+  const baseWarmLight = new THREE.PointLight(initialTheme.lightSecondary, 0.52, 16, 1.45);
   baseWarmLight.position.set(-3.9, 2.2, 3.5);
   scene.add(baseWarmLight);
 
-  const rearWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.5, 16, 1.45);
+  const rearWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.45, 16, 1.45);
   rearWarmLight.position.set(0.2, 2.8, -4.6);
   scene.add(rearWarmLight);
 
-  const starPointLight = new THREE.PointLight(initialTheme.starGlow, 0.35, 12, 1.45);
+  const starPointLight = new THREE.PointLight(initialTheme.starGlow, 0.25, 12, 1.5);
   starPointLight.position.set(0, 6.4, 0);
   scene.add(starPointLight);
 
@@ -586,18 +586,18 @@ export function createScene(container, initialTheme, isMobile) {
     glintUniforms.uTime.value = elapsed;
     glintUniforms.uLit.value = litProgress;
 
-    const pulse = 1 + audioEnergy * 0.2 * litProgress;
-    treeWarmLight.intensity = (0.7 + litProgress * 2.55) * pulse;
-    baseWarmLight.intensity = (0.5 + litProgress * 1.85) * (1 + audioEnergy * 0.14 * litProgress);
-    rearWarmLight.intensity = (0.4 + litProgress * 1.7) * pulse;
+    const pulse = 1 + audioEnergy * 0.16 * litProgress;
+    treeWarmLight.intensity = (0.58 + litProgress * 1.95) * pulse;
+    baseWarmLight.intensity = (0.42 + litProgress * 1.48) * (1 + audioEnergy * 0.12 * litProgress);
+    rearWarmLight.intensity = (0.36 + litProgress * 1.40) * pulse;
     const starLit = Math.max(0, (litProgress - 0.72) / 0.28);
-    starPointLight.intensity = (0.28 + starLit * 2.2) * (1 + 0.12 * Math.sin(elapsed * 2.8) + audioEnergy * 0.15);
+    starPointLight.intensity = (0.18 + starLit * 1.15) * (1 + 0.08 * Math.sin(elapsed * 2.8) + audioEnergy * 0.12);
 
     poolMat.color.copy(treeWarmLight.color);
-    poolMat.opacity = 0.08 + litProgress * 0.36 * (0.94 + audioEnergy * 0.1);
+    poolMat.opacity = 0.08 + litProgress * 0.34 * (0.94 + audioEnergy * 0.1);
     distantForest.bokehMat.opacity = 0.28 + 0.22 * litProgress + 0.05 * Math.sin(elapsed * 1.1);
 
-    bloomPass.strength = (isMobile ? 0.22 : 0.27) + litProgress * 0.11 + audioEnergy * 0.05 * litProgress;
+    bloomPass.strength = (isMobile ? 0.14 : 0.16) + litProgress * 0.08 + audioEnergy * 0.03 * litProgress;
   }
 
   let lastPortrait = camera.aspect < 0.9;

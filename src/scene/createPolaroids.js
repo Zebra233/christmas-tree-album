@@ -4,8 +4,8 @@ import { TREE_BASE_Y, TREE_HEIGHT, getTreeRadiusAt } from './createTree.js';
 const CARD_W = 0.60;
 const CARD_H = 0.74;
 const CARD_D = 0.022;
-const CARD_TILT_X = -0.32; // leans gently with the fir slope while staying crisp & readable
-const HOOK_DROP = 0.20; // vertical drop from branch tip hook down to Polaroid top clip
+const CARD_TILT_X = -0.39; // closely matches Nordmann fir slope so entire card hugs foliage naturally
+const HOOK_DROP = 0.14; // short crisp cord drop so photos hang seamlessly off outer pine tips
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -177,6 +177,40 @@ export function createPolaroidGallery() {
   const hitGeo = new THREE.BoxGeometry(CARD_W + 0.14, CARD_H + 0.14, 0.16);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
+  // Living botanical fir sprig tucked onto every Polaroid's mount twig so even side-profile views
+  // show photos hanging organically from real evergreen needle tips (never a bare fishing-rod stick!)
+  const sprigLoader = new THREE.TextureLoader();
+  const sprigTex = sprigLoader.load('./textures/fir-spray-main.png');
+  sprigTex.colorSpace = THREE.SRGBColorSpace;
+  sprigTex.wrapS = THREE.ClampToEdgeWrapping;
+  sprigTex.wrapT = THREE.ClampToEdgeWrapping;
+  const sprigMat = new THREE.MeshStandardMaterial({
+    map: sprigTex,
+    alphaTest: 0.28,
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.80,
+    metalness: 0.0,
+    envMapIntensity: 0.12,
+    color: new THREE.Color('#dce8d6'),
+    emissive: new THREE.Color('#0c2212'),
+    emissiveIntensity: 0.28,
+  });
+  const sprigGeo = new THREE.PlaneGeometry(0.46, 0.56, 2, 2);
+  sprigGeo.translate(0, 0.28, 0);
+  {
+    const sp = sprigGeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const px = sp.getX(i);
+      const py = sp.getY(i);
+      const v = py / 0.56;
+      const cup = -Math.abs(px) * 0.18;
+      const droop = Math.sin(v * Math.PI * 0.82) * 0.06;
+      sp.setZ(i, cup + droop);
+    }
+    sprigGeo.computeVertexNormals();
+  }
+
   let entries = [];
   let hitMeshes = [];
 
@@ -214,12 +248,11 @@ export function createPolaroidGallery() {
       const yTop = y + halfCos;
       const anchorY = yTop + HOOK_DROP;
 
-      // True outer fir needle tips extend ~0.35-0.38 past getTreeRadiusAt(y):
-      // Embed wooden twig root deep inside canopy, mount brass hook at real branch tip,
-      // and hang Polaroid just outside the longest needle tips so zero branches pierce any photo!
-      const anchorR = Math.max(0.18, getTreeRadiusAt(anchorY) - 0.22);
-      const hookR = getTreeRadiusAt(anchorY) + 0.26;
-      const cardTopR = getTreeRadiusAt(yTop) + 0.42 + (i % 2 === 0 ? 0.02 : 0);
+      // Embed twig deeply inside canopy, wrap it in a real lush fir sprig right out to the hook,
+      // and hang Polaroid neatly from a short natural cord clear of all needles!
+      const anchorR = Math.max(0.14, getTreeRadiusAt(anchorY) - 0.36);
+      const hookR = getTreeRadiusAt(anchorY) + 0.18;
+      const cardTopR = getTreeRadiusAt(yTop) + 0.28 + (i % 2 === 0 ? 0.015 : 0);
 
       // Non-swaying branch mount group positioned at the embedded twig root
       const mountGroup = new THREE.Group();
@@ -230,16 +263,22 @@ export function createPolaroidGallery() {
       const hookZ = hookR - anchorR;
       const cardTopZ = cardTopR - anchorR;
 
-      // 1. Real sturdy wooden twig reaching out from inside the tree to the outer tip hook
+      // 1. Subtle woody twig + lush green botanical pine sprig carrying the brass hook
       const twigPts = [
-        new THREE.Vector3(0, 0.02, -0.10),
-        new THREE.Vector3(0, 0.01, hookZ * 0.5),
-        new THREE.Vector3(0, 0, hookZ + 0.02),
+        new THREE.Vector3(0, 0.02, -0.08),
+        new THREE.Vector3(0, 0.008, hookZ * 0.52),
+        new THREE.Vector3(0, 0, hookZ + 0.01),
       ];
-      const twigGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(twigPts), 6, 0.016, 5, false);
+      const twigGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(twigPts), 6, 0.012, 5, false);
       mountGroup.add(new THREE.Mesh(twigGeo, twigMat));
 
-      // Brass eye-hook gripping the branch tip
+      const mountSprig = new THREE.Mesh(sprigGeo, sprigMat);
+      mountSprig.position.set(0, 0.015, 0.04);
+      mountSprig.rotation.set(1.42, 0, 0);
+      mountSprig.scale.set(0.95, Math.max(0.85, (hookZ + 0.04) / 0.52), 1.0);
+      mountGroup.add(mountSprig);
+
+      // Brass eye-hook gripping the pine sprig tip
       const branchHook = new THREE.Mesh(hookPinGeo, stringMat);
       branchHook.position.set(0, -0.01, hookZ);
       branchHook.rotation.y = Math.PI / 2;
@@ -255,13 +294,13 @@ export function createPolaroidGallery() {
       const clipRelY = -HOOK_DROP;
       const clipRelZ = cardTopZ - hookZ;
 
-      // Graceful curved satin-gold hanging cord tying branch hook straight down to the Polaroid clip
+      // Short natural satin-gold hanging cord tying branch tip straight down to the Polaroid clip
       const cordPts = [
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, clipRelY * 0.52, clipRelZ * 0.58 + 0.018),
+        new THREE.Vector3(0, clipRelY * 0.52, clipRelZ * 0.54 + 0.01),
         new THREE.Vector3(clipRelX, clipRelY + 0.015, clipRelZ),
       ];
-      const cordGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPts), 10, 0.0085, 5, false);
+      const cordGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPts), 10, 0.008, 5, false);
       pivot.add(new THREE.Mesh(cordGeo, stringMat));
 
       // Tiny brass hanging ring + mini clothespin clamping the top edge of the Polaroid
