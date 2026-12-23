@@ -132,8 +132,8 @@ code {
 .light-hint {
   font-size: 0.78rem;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  color: rgba(242, 240, 236, 0.78);
+  text-shadow: 0 2px 12px rgba(4, 9, 20, 0.85);
 }
 
 /* 底部悬浮控制栏 */

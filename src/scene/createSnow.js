@@ -42,10 +42,10 @@ export function createSnow(isMobile) {
 
   const mat = new THREE.PointsMaterial({
     map: createSnowflakeTexture(),
-    color: new THREE.Color('#edf4ff'),
-    size: isMobile ? 0.16 : 0.14,
+    color: new THREE.Color('#f0f6ff'),
+    size: isMobile ? 0.088 : 0.072,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.68,
     depthWrite: false,
     blending: THREE.NormalBlending,
   });

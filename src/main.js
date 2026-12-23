@@ -132,6 +132,7 @@ let camTween = null; // { startPos, endPos, startTarget, endTarget, progress, du
 const sceneApi = createScene(container, activeTheme, isMobile);
 const tree = createChristmasTree(activeTheme, isMobile);
 const decorations = createDecorations(activeTheme, isMobile);
+tree.bakeBulbGlow(decorations.getBulbData());
 const polaroids = createPolaroidGallery();
 const snow = createSnow(isMobile);
 

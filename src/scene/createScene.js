@@ -11,41 +11,41 @@ function createSnowGroundTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#d8e4f5';
+  ctx.fillStyle = '#c8d2de';
   ctx.fillRect(0, 0, size, size);
 
-  // Soft snow drifts and sparkle speckles
-  for (let i = 0; i < 650; i++) {
+  // Soft undulating powdery snow drifts
+  for (let i = 0; i < 720; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 6 + Math.random() * 28;
+    const r = 10 + Math.random() * 38;
     const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const bright = Math.random() > 0.45 ? 255 : 196;
-    grad.addColorStop(0, `rgba(${bright}, ${Math.min(255, bright + 4)}, 255, 0.08)`);
-    grad.addColorStop(1, 'rgba(216, 228, 245, 0)');
+    const bright = Math.random() > 0.48 ? 245 : 178;
+    grad.addColorStop(0, `rgba(${bright}, ${bright + 4}, ${Math.min(255, bright + 10)}, 0.08)`);
+    grad.addColorStop(1, 'rgba(200, 210, 222, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Subtle crystalline snow glints
-  for (let i = 0; i < 900; i++) {
+  // Subtle crystalline frost glints
+  for (let i = 0; i < 1100; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.2 + Math.random() * 0.4})`;
-    ctx.fillRect(x, y, 1.5, 1.5);
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.18 + Math.random() * 0.42})`;
+    ctx.fillRect(x, y, 1.3, 1.3);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 6);
+  texture.repeat.set(7, 7);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
-function createSoftHaloTexture(innerColor = 'rgba(255,214,132,0.55)') {
+function createSoftHaloTexture(innerColor = 'rgba(255,214,132,0.55)', midColor = 'rgba(255, 198, 120, 0.16)') {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -53,7 +53,7 @@ function createSoftHaloTexture(innerColor = 'rgba(255,214,132,0.55)') {
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   grad.addColorStop(0, innerColor);
-  grad.addColorStop(0.45, 'rgba(255, 198, 120, 0.18)');
+  grad.addColorStop(0.42, midColor);
   grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -62,12 +62,211 @@ function createSoftHaloTexture(innerColor = 'rgba(255,214,132,0.55)') {
   return tex;
 }
 
+/**
+ * Procedural equirectangular night-sky + golden fairy-light bokeh environment map.
+ */
+function createNightEnvironmentMap(renderer) {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#071124');
+  grad.addColorStop(0.32, '#142644');
+  grad.addColorStop(0.50, '#2c3d58');
+  grad.addColorStop(0.58, '#4a3d32');
+  grad.addColorStop(0.75, '#1d2635');
+  grad.addColorStop(1.0, '#0a101d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const moonGrad = ctx.createRadialGradient(w * 0.22, h * 0.24, 4, w * 0.22, h * 0.24, 72);
+  moonGrad.addColorStop(0, 'rgba(235, 244, 255, 0.95)');
+  moonGrad.addColorStop(0.35, 'rgba(170, 202, 245, 0.42)');
+  moonGrad.addColorStop(1, 'rgba(170, 202, 245, 0)');
+  ctx.fillStyle = moonGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const warmStrip = ctx.createRadialGradient(w * 0.72, h * 0.46, 6, w * 0.72, h * 0.46, 92);
+  warmStrip.addColorStop(0, 'rgba(255, 224, 168, 0.95)');
+  warmStrip.addColorStop(0.4, 'rgba(255, 186, 108, 0.45)');
+  warmStrip.addColorStop(1, 'rgba(255, 170, 90, 0)');
+  ctx.fillStyle = warmStrip;
+  ctx.fillRect(0, 0, w, h);
+
+  let seed = 2026;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 64; i++) {
+    const x = rand() * w;
+    const y = h * (0.14 + rand() * 0.62);
+    const r = 4 + rand() * 14;
+    const bGrad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const warm = rand() > 0.25;
+    bGrad.addColorStop(0, warm ? 'rgba(255, 240, 198, 0.95)' : 'rgba(220, 236, 255, 0.9)');
+    bGrad.addColorStop(0.45, warm ? 'rgba(255, 196, 108, 0.45)' : 'rgba(155, 198, 255, 0.3)');
+    bGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bGrad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const eqTex = new THREE.CanvasTexture(canvas);
+  eqTex.mapping = THREE.EquirectangularReflectionMapping;
+  eqTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envMap = pmrem.fromEquirectangular(eqTex).texture;
+  eqTex.dispose();
+  pmrem.dispose();
+  return envMap;
+}
+
+/**
+ * Dreamy atmospheric panoramic treeline silhouette ring painted on Canvas!
+ * Replaces blocky low-poly stacked cones so the background melts romantically into winter mist
+ * and the hero fir tree commands 100% of the 3D spotlight.
+ */
+function createMistyTreelineRing() {
+  const group = new THREE.Group();
+
+  function buildLayer(radius, height, yOffset, opacity, treeColor, tipColor, seedVal, treeDensity) {
+    const w = 1024;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    let seed = seedVal;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    // Soft rolling snowy ridge at bottom
+    ctx.fillStyle = treeColor;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) {
+      const a = (x / w) * Math.PI * 2;
+      const hill = h - 38 - Math.sin(a * 3 + seedVal) * 14 - Math.cos(a * 5) * 9;
+      ctx.lineTo(x, hill);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Organic feathered pine silhouettes wrapping seamlessly around 360°
+    for (let i = 0; i < treeDensity; i++) {
+      const tx = (i / treeDensity) * w + (rand() - 0.5) * (w / treeDensity) * 0.7;
+      const th = 72 + rand() * 118;
+      const tw = 22 + rand() * 24;
+      const baseY = h - 22;
+
+      for (const ox of [0, -w, w]) {
+        const cx = tx + ox;
+        if (cx < -tw * 2 || cx > w + tw * 2) continue;
+
+        const tiers = 7 + Math.floor(rand() * 4);
+        for (let t = 0; t < tiers; t++) {
+          const f = t / tiers;
+          const yBot = baseY - f * th * 0.88;
+          const yTop = yBot - (th / tiers) * 1.45;
+          const halfW = tw * (1 - f * 0.86) * (0.82 + rand() * 0.34);
+
+          const grad = ctx.createLinearGradient(cx, yTop, cx, yBot);
+          grad.addColorStop(0, tipColor);
+          grad.addColorStop(0.28, treeColor);
+          grad.addColorStop(1, treeColor);
+          ctx.fillStyle = grad;
+
+          // Jagged organic feathery evergreen silhouette branchlets
+          ctx.beginPath();
+          ctx.moveTo(cx, yTop);
+          ctx.lineTo(cx + halfW * 0.55, yTop + (yBot - yTop) * 0.45);
+          ctx.lineTo(cx + halfW, yBot);
+          ctx.quadraticCurveTo(cx + halfW * 0.45, yBot - 6, cx, yBot - 3);
+          ctx.quadraticCurveTo(cx - halfW * 0.45, yBot - 6, cx - halfW, yBot);
+          ctx.lineTo(cx - halfW * 0.55, yTop + (yBot - yTop) * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    // Soft bottom mist fade so treeline merges seamlessly into snow clearing
+    const mist = ctx.createLinearGradient(0, h - 55, 0, h);
+    mist.addColorStop(0, 'rgba(13, 25, 48, 0)');
+    mist.addColorStop(1, 'rgba(13, 25, 48, 0.85)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, h - 55, w, 55);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, 64, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    cyl.position.y = yOffset;
+    group.add(cyl);
+  }
+
+  // Far misty mountain-pine horizon layer
+  buildLayer(31.5, 9.8, 3.6, 0.52, '#172b4a', '#2c4c78', 101, 78);
+  // Mid-far crisp organic pine silhouette ring
+  buildLayer(24.5, 6.2, 2.25, 0.78, '#0c1b33', '#223b63', 407, 56);
+
+  // Soft distant warm village/fairy bokeh orbs twinkling beyond the clearing
+  let seed = 8241;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const bokehPositions = [];
+  for (let i = 0; i < 34; i++) {
+    const a = (i / 34) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+    const r = 20.5 + rand() * 5.0;
+    bokehPositions.push(Math.cos(a) * r, 0.6 + rand() * 2.2, Math.sin(a) * r);
+  }
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bokehPositions, 3));
+  const bMat = new THREE.PointsMaterial({
+    map: createSoftHaloTexture('rgba(255, 228, 174, 0.85)', 'rgba(255, 190, 108, 0.28)'),
+    size: 0.9,
+    transparent: true,
+    opacity: 0.36,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  group.add(new THREE.Points(bGeo, bMat));
+
+  return { group, bokehMat: bMat };
+}
+
 export function createScene(container, initialTheme, isMobile) {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(initialTheme.fogColor, 0.03);
+  scene.fog = new THREE.FogExp2(initialTheme.fogColor, 0.036);
 
   const camera = new THREE.PerspectiveCamera(isMobile ? 48 : 42, width / height, 0.1, 140);
   const defaultCamPos = getDefaultCameraPosition(width / height);
@@ -77,48 +276,52 @@ export function createScene(container, initialTheme, isMobile) {
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
-    preserveDrawingBuffer: true, // needed for clean PNG wallpaper export
+    preserveDrawingBuffer: true,
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
   renderer.setSize(width, height);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.08;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = !isMobile;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Soft baked radial contact shadows look cleaner & smoother than blocky shadow-map rectangles
+  renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
+
+  // Night-bokeh reflection map so metallic baubles, finials, beads & crystal star sparkle
+  scene.environment = createNightEnvironmentMap(renderer);
+  if ('environmentIntensity' in scene) {
+    scene.environmentIntensity = 0.85;
+  }
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.055;
   controls.enablePan = false;
-  controls.minDistance = 4.2;
+  controls.minDistance = 4.0;
   controls.maxDistance = 26;
-  controls.minPolarAngle = 0.28;
+  controls.minPolarAngle = 0.24;
   controls.maxPolarAngle = Math.PI * 0.485;
-  controls.target.set(0, isMobile ? 2.85 : 2.95, 0);
+  controls.target.set(0, isMobile ? 2.8 : 2.9, 0);
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.42;
   controls.update();
 
-  // Post-processing with selective warm bloom
+  // Post-processing with selective soft bloom
   const composer = new EffectComposer(renderer);
-  const renderPass = new RenderPass(scene, camera);
-  composer.addPass(renderPass);
-
+  composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    isMobile ? 0.26 : 0.32, // subtle tasteful bloom so star facets stay crisp
-    0.52, // radius
-    0.84 // threshold — keeps photos crisp while lights glow
+    isMobile ? 0.24 : 0.30,
+    0.58,
+    0.85
   );
   composer.addPass(bloomPass);
 
-  // Sky dome shader
+  // Pure sapphire-midnight winter sky dome (no muddy brown horizon band!)
   const skyUniforms = {
     uTopColor: { value: new THREE.Color(initialTheme.skyTop) },
     uMidColor: { value: new THREE.Color(initialTheme.skyMid) },
-    uBottomColor: { value: new THREE.Color(initialTheme.skyBottom) },
+    uBottomColor: { value: new THREE.Color(initialTheme.fogColor) },
   };
   const skyGeo = new THREE.SphereGeometry(72, 32, 24);
   const skyMat = new THREE.ShaderMaterial({
@@ -140,24 +343,23 @@ export function createScene(container, initialTheme, isMobile) {
       varying vec3 vWorldPos;
       void main() {
         float h = normalize(vWorldPos).y;
-        float midMix = smoothstep(-0.15, 0.32, h);
-        float topMix = smoothstep(0.22, 0.92, h);
+        float midMix = smoothstep(-0.08, 0.28, h);
+        float topMix = smoothstep(0.22, 0.88, h);
         vec3 col = mix(uBottomColor, uMidColor, midMix);
         col = mix(col, uTopColor, topMix);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  scene.add(skyDome);
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
 
   // Distant twinkling starfield
-  const starCount = isMobile ? 420 : 850;
+  const starCount = isMobile ? 480 : 980;
   const starPositions = new Float32Array(starCount * 3);
   const starPhases = new Float32Array(starCount);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(0.18 + Math.random() * 0.82); // upper hemisphere
+    const phi = Math.acos(0.18 + Math.random() * 0.82);
     const r = 42 + Math.random() * 20;
     starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPositions[i * 3 + 1] = r * Math.cos(phi);
@@ -179,7 +381,7 @@ export function createScene(container, initialTheme, isMobile) {
       void main() {
         vPhase = aPhase;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = (1.6 + 1.4 * sin(aPhase * 3.1)) * (260.0 / -mvPosition.z);
+        gl_PointSize = (1.5 + 1.4 * sin(aPhase * 3.1)) * (250.0 / -mvPosition.z);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -189,65 +391,115 @@ export function createScene(container, initialTheme, isMobile) {
       void main() {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
-        float twinkle = 0.52 + 0.48 * sin(uTime * (0.9 + fract(vPhase) * 1.4) + vPhase * 6.28);
-        float alpha = smoothstep(0.5, 0.05, d) * twinkle * 0.85;
-        gl_FragColor = vec4(0.92, 0.95, 1.0, alpha);
+        float twinkle = 0.48 + 0.52 * sin(uTime * (0.9 + fract(vPhase) * 1.4) + vPhase * 6.28);
+        float alpha = smoothstep(0.5, 0.04, d) * twinkle * 0.9;
+        gl_FragColor = vec4(0.95, 0.97, 1.0, alpha);
       }
     `,
   });
-  const stars = new THREE.Points(starGeo, starMat);
-  scene.add(stars);
+  scene.add(new THREE.Points(starGeo, starMat));
 
-  // Snowy ground with gentle undulating drifts
+  // Snowy winter clearing (soft silver-slate moonlit snow blending gently into fog!)
   const snowTex = createSnowGroundTexture();
-  const groundGeo = new THREE.CircleGeometry(34, 64);
+  const groundGeo = new THREE.CircleGeometry(36, 72);
   groundGeo.rotateX(-Math.PI / 2);
   const posAttr = groundGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
     const dist = Math.hypot(x, z);
-    if (dist > 2.2) {
-      const wave = Math.sin(x * 0.42) * Math.cos(z * 0.38) * 0.22 + Math.sin(dist * 0.35) * 0.14;
-      posAttr.setY(i, Math.max(0, wave * Math.min(1, (dist - 2.2) / 4.5)));
+    if (dist > 2.8) {
+      const wave =
+        Math.sin(x * 0.34) * Math.cos(z * 0.3) * 0.22 +
+        Math.sin(dist * 0.3) * 0.14;
+      posAttr.setY(i, Math.max(0, wave * Math.min(1, (dist - 2.8) / 6.0)));
     }
   }
   groundGeo.computeVertexNormals();
   const groundMat = new THREE.MeshStandardMaterial({
     map: snowTex,
-    color: new THREE.Color('#c0d2eb'),
+    color: new THREE.Color('#6f84a1'),
     roughness: 0.92,
-    metalness: 0.02,
+    metalness: 0.0,
+    envMapIntensity: 0.08,
   });
-  const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  scene.add(new THREE.Mesh(groundGeo, groundMat));
 
-  // Warm pool of light on snow beneath the tree
+  // Subtle sparkling snow micro-glints on the ground near the tree
+  const glintCount = isMobile ? 160 : 300;
+  const glintPos = new Float32Array(glintCount * 3);
+  const glintPhase = new Float32Array(glintCount);
+  for (let i = 0; i < glintCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 1.8 + Math.random() * 7.5;
+    glintPos[i * 3] = Math.cos(a) * r;
+    glintPos[i * 3 + 1] = 0.06 + Math.max(0, (r - 2.8) * 0.02);
+    glintPos[i * 3 + 2] = Math.sin(a) * r;
+    glintPhase[i] = Math.random() * Math.PI * 2;
+  }
+  const glintGeo = new THREE.BufferGeometry();
+  glintGeo.setAttribute('position', new THREE.BufferAttribute(glintPos, 3));
+  glintGeo.setAttribute('aPhase', new THREE.BufferAttribute(glintPhase, 1));
+  const glintUniforms = { uTime: { value: 0 }, uLit: { value: 0 } };
+  const glintMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: glintUniforms,
+    vertexShader: `
+      attribute float aPhase;
+      varying float vPhase;
+      void main() {
+        vPhase = aPhase;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = (0.55 + 0.35 * sin(aPhase * 5.0)) * (85.0 / -mv.z);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uLit;
+      varying float vPhase;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        float s = pow(max(0.0, sin(uTime * 1.4 + vPhase * 12.0)), 8.0);
+        float a = smoothstep(0.45, 0.0, d) * s * (0.3 + 0.55 * uLit);
+        gl_FragColor = vec4(1.0, 0.96, 0.88, a);
+      }
+    `,
+  });
+  scene.add(new THREE.Points(glintGeo, glintMat));
+
+  // Soft misty panoramic treeline silhouette ring
+  const distantForest = createMistyTreelineRing();
+  scene.add(distantForest.group);
+
+  // Warm pool of light on snow radiating softly beneath the tree
   const poolMat = new THREE.MeshBasicMaterial({
-    map: createSoftHaloTexture('rgba(255, 210, 128, 0.58)'),
+    map: createSoftHaloTexture('rgba(255, 206, 118, 0.65)', 'rgba(255, 178, 92, 0.16)'),
     transparent: true,
     opacity: 0.12,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const poolGeo = new THREE.PlaneGeometry(11.5, 11.5);
+  const poolGeo = new THREE.PlaneGeometry(11.8, 11.8);
   poolGeo.rotateX(-Math.PI / 2);
   const lightPool = new THREE.Mesh(poolGeo, poolMat);
   lightPool.position.y = 0.02;
   scene.add(lightPool);
 
-  // Subtle dark contact ring right under the base branches
-  const shadowGeo = new THREE.PlaneGeometry(6.4, 6.4);
+  // Silky soft contact shadow beneath tree skirt
+  const shadowGeo = new THREE.PlaneGeometry(7.2, 7.2);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = 128;
   shadowCanvas.height = 128;
   const sCtx = shadowCanvas.getContext('2d');
-  const sGrad = sCtx.createRadialGradient(64, 64, 8, 64, 64, 62);
-  sGrad.addColorStop(0, 'rgba(3, 8, 20, 0.55)');
-  sGrad.addColorStop(0.55, 'rgba(3, 8, 20, 0.22)');
-  sGrad.addColorStop(1, 'rgba(3, 8, 20, 0)');
+  const sGrad = sCtx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  sGrad.addColorStop(0, 'rgba(3, 8, 18, 0.72)');
+  sGrad.addColorStop(0.58, 'rgba(3, 8, 18, 0.30)');
+  sGrad.addColorStop(1, 'rgba(3, 8, 18, 0)');
   sCtx.fillStyle = sGrad;
   sCtx.fillRect(0, 0, 128, 128);
   const shadowMesh = new THREE.Mesh(
@@ -258,62 +510,48 @@ export function createScene(container, initialTheme, isMobile) {
       depthWrite: false,
     })
   );
-  shadowMesh.position.y = 0.015;
+  shadowMesh.position.y = 0.014;
   scene.add(shadowMesh);
 
-  // Soft 360-degree balanced lighting rig so pine foliage stays lush green with no black holes or hotspots
-  const hemiLight = new THREE.HemisphereLight('#a8c9ff', '#314b46', 1.15);
+  // Warm-vs-cool balanced lighting rig (keeps foliage rich classic pine green, NOT cyan-mint!)
+  const hemiLight = new THREE.HemisphereLight('#c8d8f0', '#2b3828', 0.92);
   scene.add(hemiLight);
 
-  const ambientLight = new THREE.AmbientLight('#7a9ec2', 0.48);
+  const ambientLight = new THREE.AmbientLight('#7a8799', 0.34);
   scene.add(ambientLight);
 
-  const moonLight = new THREE.DirectionalLight('#c8e0ff', 1.25);
+  const moonLight = new THREE.DirectionalLight('#dde8ff', 1.25);
   moonLight.position.set(-7, 13, -6);
-  if (!isMobile) {
-    moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(1024, 1024);
-    moonLight.shadow.camera.near = 2;
-    moonLight.shadow.camera.far = 30;
-    const s = 6.5;
-    moonLight.shadow.camera.left = -s;
-    moonLight.shadow.camera.right = s;
-    moonLight.shadow.camera.top = s;
-    moonLight.shadow.camera.bottom = -s;
-    moonLight.shadow.bias = -0.0005;
-  }
   scene.add(moonLight);
 
-  const frontFill = new THREE.DirectionalLight('#e6efff', 0.92);
+  const frontFill = new THREE.DirectionalLight('#fff2df', 0.78);
   frontFill.position.set(5, 7, 10);
   scene.add(frontFill);
 
-  const backFill = new THREE.DirectionalLight('#b4d1ff', 0.65);
+  const backFill = new THREE.DirectionalLight('#c4d6f0', 0.55);
   backFill.position.set(7, 5, -9);
   scene.add(backFill);
 
-  // Outer warm candle-glow fill lights (placed outside canopy so there's zero hotspot on the trunk!)
-  const treeWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.9, 18, 1.35);
-  treeWarmLight.position.set(3.6, 3.3, 4.0);
+  const treeWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.85, 18, 1.35);
+  treeWarmLight.position.set(3.8, 3.3, 4.2);
   scene.add(treeWarmLight);
 
-  const baseWarmLight = new THREE.PointLight(initialTheme.lightSecondary, 0.65, 16, 1.45);
-  baseWarmLight.position.set(-3.8, 2.2, 3.4);
+  const baseWarmLight = new THREE.PointLight(initialTheme.lightSecondary, 0.6, 16, 1.45);
+  baseWarmLight.position.set(-3.9, 2.2, 3.5);
   scene.add(baseWarmLight);
 
-  const rearWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.55, 16, 1.45);
-  rearWarmLight.position.set(0.2, 2.8, -4.4);
+  const rearWarmLight = new THREE.PointLight(initialTheme.treeGlow, 0.5, 16, 1.45);
+  rearWarmLight.position.set(0.2, 2.8, -4.6);
   scene.add(rearWarmLight);
 
-  const starPointLight = new THREE.PointLight(initialTheme.starGlow, 0.35, 11, 1.5);
-  starPointLight.position.set(0, 6.35, 0);
+  const starPointLight = new THREE.PointLight(initialTheme.starGlow, 0.35, 12, 1.45);
+  starPointLight.position.set(0, 6.4, 0);
   scene.add(starPointLight);
 
-  // Theme color target for smooth lerping
+  // Theme interpolation targets
   const targetTheme = {
     skyTop: new THREE.Color(initialTheme.skyTop),
     skyMid: new THREE.Color(initialTheme.skyMid),
-    skyBottom: new THREE.Color(initialTheme.skyBottom),
     fogColor: new THREE.Color(initialTheme.fogColor),
     treeGlow: new THREE.Color(initialTheme.treeGlow),
     lightSecondary: new THREE.Color(initialTheme.lightSecondary),
@@ -324,7 +562,6 @@ export function createScene(container, initialTheme, isMobile) {
   function setTheme(theme) {
     targetTheme.skyTop.set(theme.skyTop);
     targetTheme.skyMid.set(theme.skyMid);
-    targetTheme.skyBottom.set(theme.skyBottom);
     targetTheme.fogColor.set(theme.fogColor);
     targetTheme.treeGlow.set(theme.treeGlow);
     targetTheme.lightSecondary.set(theme.lightSecondary);
@@ -336,29 +573,31 @@ export function createScene(container, initialTheme, isMobile) {
     const k = Math.min(1, dt * 3.5);
     skyUniforms.uTopColor.value.lerp(targetTheme.skyTop, k);
     skyUniforms.uMidColor.value.lerp(targetTheme.skyMid, k);
-    skyUniforms.uBottomColor.value.lerp(targetTheme.skyBottom, k);
+    skyUniforms.uBottomColor.value.lerp(targetTheme.fogColor, k);
     scene.fog.color.lerp(targetTheme.fogColor, k);
     treeWarmLight.color.lerp(targetTheme.treeGlow, k);
     baseWarmLight.color.lerp(targetTheme.lightSecondary, k);
     rearWarmLight.color.lerp(targetTheme.treeGlow, k);
     starPointLight.color.lerp(targetTheme.starGlow, k);
-    moonLight.color.lerp(targetTheme.rimColor, k * 0.5);
+    moonLight.color.lerp(targetTheme.rimColor, k * 0.45);
+    distantForest.bokehMat.color.lerp(targetTheme.lightSecondary, k);
 
     starUniforms.uTime.value = elapsed;
+    glintUniforms.uTime.value = elapsed;
+    glintUniforms.uLit.value = litProgress;
 
-    // Warm up lighting smoothly as tree lights turn on without washing out the lower trunk
-    const pulse = 1 + audioEnergy * 0.22 * litProgress;
-    treeWarmLight.intensity = (0.75 + litProgress * 2.6) * pulse;
-    baseWarmLight.intensity = (0.55 + litProgress * 1.9) * (1 + audioEnergy * 0.16 * litProgress);
-    rearWarmLight.intensity = (0.45 + litProgress * 1.8) * pulse;
+    const pulse = 1 + audioEnergy * 0.2 * litProgress;
+    treeWarmLight.intensity = (0.7 + litProgress * 2.55) * pulse;
+    baseWarmLight.intensity = (0.5 + litProgress * 1.85) * (1 + audioEnergy * 0.14 * litProgress);
+    rearWarmLight.intensity = (0.4 + litProgress * 1.7) * pulse;
     const starLit = Math.max(0, (litProgress - 0.72) / 0.28);
-    starPointLight.intensity = (0.25 + starLit * 2.0) * (1 + 0.12 * Math.sin(elapsed * 2.8) + audioEnergy * 0.16);
+    starPointLight.intensity = (0.28 + starLit * 2.2) * (1 + 0.12 * Math.sin(elapsed * 2.8) + audioEnergy * 0.15);
 
     poolMat.color.copy(treeWarmLight.color);
-    poolMat.opacity = 0.08 + litProgress * 0.36 * (0.94 + audioEnergy * 0.12);
+    poolMat.opacity = 0.08 + litProgress * 0.36 * (0.94 + audioEnergy * 0.1);
+    distantForest.bokehMat.opacity = 0.28 + 0.22 * litProgress + 0.05 * Math.sin(elapsed * 1.1);
 
-    // Gentle tasteful bloom so star facets and Polaroids remain crisp
-    bloomPass.strength = (isMobile ? 0.22 : 0.26) + litProgress * 0.10 + audioEnergy * 0.05 * litProgress;
+    bloomPass.strength = (isMobile ? 0.22 : 0.27) + litProgress * 0.11 + audioEnergy * 0.05 * litProgress;
   }
 
   let lastPortrait = camera.aspect < 0.9;
@@ -401,12 +640,10 @@ export function createScene(container, initialTheme, isMobile) {
 
 export function getDefaultCameraPosition(aspect) {
   if (aspect < 0.75) {
-    // Tall mobile portrait: fits full tree width + gifts + generous sky above star for header
     return new THREE.Vector3(0, 3.3, 14.8);
   }
   if (aspect < 1.1) {
     return new THREE.Vector3(0, 3.15, 13.4);
   }
-  // Desktop: full tree + star + front gifts comfortably framed between header and dock
   return new THREE.Vector3(0, 3.15, 12.2);
 }

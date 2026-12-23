@@ -166,6 +166,8 @@ export function createPolaroidGallery() {
   });
   const ringGeo = new THREE.TorusGeometry(0.036, 0.008, 6, 16);
   const stringGeo = new THREE.CylinderGeometry(0.006, 0.006, STRING_LEN, 6);
+  const clipGeo = new THREE.BoxGeometry(0.085, 0.09, 0.056);
+  const clipMat = new THREE.MeshStandardMaterial({ color: '#c8a15e', roughness: 0.42, metalness: 0.65 });
   const hitGeo = new THREE.BoxGeometry(CARD_W + 0.14, CARD_H + 0.14, 0.16);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -196,8 +198,8 @@ export function createPolaroidGallery() {
       // Bottom-to-top gentle distribution, avoiding very base and very tip
       const t = 0.15 + ratio * 0.65;
       const y = TREE_BASE_Y + t * TREE_HEIGHT;
-      // Hang Polaroids cleanly outside the outer needle tips so zero branches clip photos
-      const radius = getTreeRadiusAt(y) + 0.34 + (i % 2 === 0 ? 0.04 : 0);
+      // Hang Polaroids cleanly outside the outer Nordmann fir tips so zero clipping occurs
+      const radius = getTreeRadiusAt(y) + 0.32 + (i % 2 === 0 ? 0.05 : 0);
       const angle = startAngle + i * goldenAngle;
 
       // Pivot positioned at the branch hanging hook so sway rotates realistically
@@ -216,10 +218,14 @@ export function createPolaroidGallery() {
       strMesh.position.y = -STRING_LEN / 2;
       pivot.add(strMesh);
 
-      // Tiny brass hanging ring
+      // Tiny brass hanging ring + miniature wooden-gold clip clasping the top edge
       const ring = new THREE.Mesh(ringGeo, stringMat);
       ring.position.y = -STRING_LEN;
       pivot.add(ring);
+
+      const clip = new THREE.Mesh(clipGeo, clipMat);
+      clip.position.set(0, -STRING_LEN - 0.036, 0.008);
+      pivot.add(clip);
 
       // Front Polaroid canvas texture
       const canvas = document.createElement('canvas');
