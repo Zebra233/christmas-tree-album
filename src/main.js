@@ -41,6 +41,13 @@ const inputUploadPhotos = document.getElementById('input-upload-photos');
 const btnResetPhotos = document.getElementById('btn-reset-photos');
 const btnExportJson = document.getElementById('btn-export-json');
 
+// Background selector refs
+const btnBgPanel = document.getElementById('btn-bg-panel');
+const bgPopover = document.getElementById('bg-popover');
+const btnCloseBg = document.getElementById('btn-close-bg');
+const bgGrid = document.getElementById('bg-grid');
+const btnToggleSnow = document.getElementById('btn-toggle-snow');
+
 // Music refs
 const btnMusicPanel = document.getElementById('btn-music-panel');
 const musicStatusLabel = document.getElementById('music-status-label');
@@ -113,8 +120,23 @@ function showToast(message, duration = 2600) {
   }, duration);
 }
 
-// App State
-let activeTheme = siteConfig.themes.warm;
+// App State (restore last selected background from localStorage if valid)
+const BG_STORAGE_KEY = 'cta_background_v1';
+function getInitialBackground() {
+  try {
+    const saved = localStorage.getItem(BG_STORAGE_KEY);
+    if (saved && siteConfig.backgrounds[saved]) {
+      return siteConfig.backgrounds[saved];
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+  return siteConfig.backgrounds[siteConfig.defaultBackground] || siteConfig.backgrounds.forest;
+}
+
+let activeBg = getInitialBackground();
+let activeTheme = siteConfig.themes[activeBg.defaultTheme] || siteConfig.themes.warm;
+let snowEnabled = activeBg.defaultSnow !== false;
 let photos = [];
 let litStarted = false;
 let litProgress = 0; // 0 (dim moonlight) -> 1 (fully illuminated)
@@ -129,12 +151,14 @@ let userAutoRotate = true;
 let camTween = null; // { startPos, endPos, startTarget, endTarget, progress, duration }
 
 // Init Three.js world
-const sceneApi = createScene(container, activeTheme, isMobile);
+document.documentElement.style.setProperty('--accent-rgb', activeTheme.accentRgb);
+const sceneApi = createScene(container, activeTheme, activeBg, isMobile);
 const tree = createChristmasTree(activeTheme, isMobile);
 const decorations = createDecorations(activeTheme, isMobile);
 tree.bakeBulbGlow(decorations.getBulbData());
 const polaroids = createPolaroidGallery();
 const snow = createSnow(isMobile);
+snow.setEnabled(snowEnabled);
 
 sceneApi.scene.add(tree.group);
 sceneApi.scene.add(decorations.group);
@@ -192,6 +216,97 @@ function applyTheme(themeId) {
     btn.classList.toggle('is-active', btn.dataset.theme === themeId);
   });
 }
+
+// Sync initial theme swatch button with restored background's default theme
+document.querySelectorAll('.swatch-btn').forEach((btn) => {
+  btn.classList.toggle('is-active', btn.dataset.theme === activeTheme.id);
+});
+
+// Snow toggle helper
+function syncSnowSwitch() {
+  btnToggleSnow.classList.toggle('is-on', snowEnabled);
+  btnToggleSnow.setAttribute('aria-checked', String(snowEnabled));
+}
+syncSnowSwitch();
+
+btnToggleSnow.addEventListener('click', () => {
+  snowEnabled = !snowEnabled;
+  snow.setEnabled(snowEnabled);
+  syncSnowSwitch();
+  showToast(snowEnabled ? '已开启漫天飘雪' : '已关闭漫天飘雪', 1600);
+});
+
+// Build Background Selector cards from siteConfig.backgrounds
+function renderBackgroundCards() {
+  bgGrid.innerHTML = '';
+  Object.values(siteConfig.backgrounds).forEach((bg) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `bg-card${bg.id === activeBg.id ? ' is-active' : ''}`;
+    card.dataset.bg = bg.id;
+    card.setAttribute('aria-label', `切换${bg.label}背景`);
+    card.innerHTML = `
+      <div class="bg-thumb-wrap">
+        <img src="${bg.thumbnail}" alt="${bg.label}" loading="lazy" />
+        <span class="bg-check" aria-hidden="true">✓</span>
+      </div>
+      <div class="bg-card-meta">
+        <span class="bg-card-name">${bg.label}</span>
+        <span class="bg-card-desc">${bg.desc}</span>
+      </div>
+    `;
+    card.addEventListener('click', () => applyBackground(bg.id));
+    bgGrid.appendChild(card);
+  });
+}
+
+async function applyBackground(bgId) {
+  const next = siteConfig.backgrounds[bgId];
+  if (!next || next.id === activeBg.id) return;
+
+  const targetCard = bgGrid.querySelector(`[data-bg="${bgId}"]`);
+  if (targetCard) targetCard.classList.add('is-loading');
+
+  try {
+    const ok = await sceneApi.setBackground(next);
+    if (!ok) return;
+    activeBg = next;
+    try {
+      localStorage.setItem(BG_STORAGE_KEY, next.id);
+    } catch {
+      // ignore storage errors
+    }
+
+    // Automatically apply paired lighting theme & default snow state (user can override anytime afterward)
+    if (next.defaultTheme && siteConfig.themes[next.defaultTheme]) {
+      applyTheme(next.defaultTheme);
+    }
+    snowEnabled = next.defaultSnow !== false;
+    snow.setEnabled(snowEnabled);
+    syncSnowSwitch();
+
+    bgGrid.querySelectorAll('.bg-card').forEach((el) => {
+      el.classList.toggle('is-active', el.dataset.bg === next.id);
+    });
+    showToast(`已切换为「${next.label}」`, 1800);
+  } catch (err) {
+    console.warn('[Background] Failed to load panorama:', next.id, err);
+    showToast('背景加载失败，请稍后重试', 2200);
+  } finally {
+    if (targetCard) targetCard.classList.remove('is-loading');
+  }
+}
+
+renderBackgroundCards();
+
+btnBgPanel.addEventListener('click', () => {
+  const opening = bgPopover.classList.contains('is-hidden');
+  bgPopover.classList.toggle('is-hidden');
+  if (opening) musicPopover.classList.add('is-hidden');
+});
+btnCloseBg.addEventListener('click', () => {
+  bgPopover.classList.add('is-hidden');
+});
 
 document.querySelectorAll('.swatch-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -315,6 +430,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (focusedPhotoIndex !== -1) closePolaroidModal();
     if (!letterModal.classList.contains('is-hidden')) closeLetterModal();
+    if (!bgPopover.classList.contains('is-hidden')) bgPopover.classList.add('is-hidden');
     if (!musicPopover.classList.contains('is-hidden')) musicPopover.classList.add('is-hidden');
     if (!photoDrawer.classList.contains('is-hidden')) photoDrawer.classList.add('is-hidden');
   } else if (focusedPhotoIndex !== -1 && e.key === 'ArrowLeft') {
@@ -365,7 +481,9 @@ function renderAppleMusicEmbed(rawUrl) {
 }
 
 btnMusicPanel.addEventListener('click', () => {
+  const opening = musicPopover.classList.contains('is-hidden');
   musicPopover.classList.toggle('is-hidden');
+  if (opening) bgPopover.classList.add('is-hidden');
 });
 btnCloseMusic.addEventListener('click', () => {
   musicPopover.classList.add('is-hidden');
@@ -573,6 +691,7 @@ dropZone.addEventListener('drop', (e) => {
 
 btnOpenDrawer.addEventListener('click', () => {
   photoDrawer.classList.remove('is-hidden');
+  bgPopover.classList.add('is-hidden');
   musicPopover.classList.add('is-hidden');
 });
 btnCloseDrawer.addEventListener('click', () => {
@@ -617,11 +736,12 @@ function isAnyOverlayOpen() {
     focusedPhotoIndex !== -1 ||
     !letterModal.classList.contains('is-hidden') ||
     !photoDrawer.classList.contains('is-hidden') ||
+    !bgPopover.classList.contains('is-hidden') ||
     !musicPopover.classList.contains('is-hidden')
   );
 }
 
-[controlDock, musicPopover, photoDrawer, polaroidModal, letterModal, lightCtaWrap].forEach((el) => {
+[controlDock, bgPopover, musicPopover, photoDrawer, polaroidModal, letterModal, lightCtaWrap].forEach((el) => {
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.addEventListener('pointerup', (e) => e.stopPropagation());
 });

@@ -53,7 +53,19 @@ export function createSnow(isMobile) {
   const points = new THREE.Points(geo, mat);
   points.name = 'SnowSystem';
 
+  let snowEnabled = true;
+  let snowFade = 1.0;
+
+  function setEnabled(flag) {
+    snowEnabled = Boolean(flag);
+  }
+
   function update(dt, elapsed, litProgress) {
+    const targetFade = snowEnabled ? 1.0 : 0.0;
+    snowFade += (targetFade - snowFade) * Math.min(1, dt * 3.8);
+    points.visible = snowFade > 0.01;
+    if (!points.visible) return;
+
     const pos = geo.attributes.position.array;
     const wind = Math.sin(elapsed * 0.35) * 0.35;
 
@@ -74,8 +86,8 @@ export function createSnow(isMobile) {
 
     geo.attributes.position.needsUpdate = true;
     // Slight warmth lift once the tree is lit
-    mat.opacity = 0.68 + litProgress * 0.18;
+    mat.opacity = (0.68 + litProgress * 0.18) * snowFade;
   }
 
-  return { group: points, update };
+  return { group: points, setEnabled, update };
 }
