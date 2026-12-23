@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { TREE_BASE_Y, TREE_HEIGHT, getTreeRadiusAt } from './createTree.js';
 
-const CARD_W = 0.62;
-const CARD_H = 0.76;
+const CARD_W = 0.60;
+const CARD_H = 0.74;
 const CARD_D = 0.022;
-const STRING_LEN = 0.24;
+const CARD_TILT_X = -0.32; // leans gently with the fir slope while staying crisp & readable
+const HOOK_DROP = 0.20; // vertical drop from branch tip hook down to Polaroid top clip
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -160,14 +161,19 @@ export function createPolaroidGallery() {
     metalness: 0.02,
   });
   const stringMat = new THREE.MeshStandardMaterial({
-    color: '#d8b062',
-    roughness: 0.35,
-    metalness: 0.85,
+    color: '#e5be6d',
+    roughness: 0.30,
+    metalness: 0.88,
   });
-  const ringGeo = new THREE.TorusGeometry(0.036, 0.008, 6, 16);
-  const stringGeo = new THREE.CylinderGeometry(0.006, 0.006, STRING_LEN, 6);
-  const clipGeo = new THREE.BoxGeometry(0.085, 0.09, 0.056);
-  const clipMat = new THREE.MeshStandardMaterial({ color: '#c8a15e', roughness: 0.42, metalness: 0.65 });
+  const twigMat = new THREE.MeshStandardMaterial({
+    color: '#462e1e',
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  const ringGeo = new THREE.TorusGeometry(0.032, 0.008, 6, 16);
+  const hookPinGeo = new THREE.TorusGeometry(0.026, 0.007, 6, 14);
+  const clipGeo = new THREE.BoxGeometry(0.088, 0.084, 0.052);
+  const clipMat = new THREE.MeshStandardMaterial({ color: '#d0a75f', roughness: 0.36, metalness: 0.72 });
   const hitGeo = new THREE.BoxGeometry(CARD_W + 0.14, CARD_H + 0.14, 0.16);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -178,7 +184,9 @@ export function createPolaroidGallery() {
     entries.forEach((e) => {
       e.frontTex.dispose();
       e.frontMat.dispose();
-      group.remove(e.pivot);
+      e.cordGeo?.dispose();
+      e.twigGeo?.dispose();
+      group.remove(e.mountGroup);
     });
     entries = [];
     hitMeshes = [];
@@ -189,42 +197,81 @@ export function createPolaroidGallery() {
     const count = photos.length;
     if (count === 0) return;
 
-    // Distribute gracefully in a golden spiral around the tree canopy
     const goldenAngle = 2.39996;
-    const startAngle = -0.35; // ensure first memory faces front right/center nicely
+    const startAngle = -0.35;
+    const halfCos = (CARD_H * 0.5) * Math.cos(CARD_TILT_X);
+    const halfSin = (CARD_H * 0.5) * Math.sin(-CARD_TILT_X);
 
     photos.forEach((photo, i) => {
       const ratio = count === 1 ? 0.5 : i / (count - 1);
-      // Bottom-to-top gentle distribution, avoiding very base and very tip
-      const t = 0.15 + ratio * 0.65;
+      const t = 0.16 + ratio * 0.62;
       const y = TREE_BASE_Y + t * TREE_HEIGHT;
-      // Hang Polaroids cleanly outside the outer Nordmann fir tips so zero clipping occurs
-      const radius = getTreeRadiusAt(y) + 0.32 + (i % 2 === 0 ? 0.05 : 0);
       const angle = startAngle + i * goldenAngle;
+      const dirX = Math.cos(angle);
+      const dirZ = Math.sin(angle);
 
-      // Pivot positioned at the branch hanging hook so sway rotates realistically
+      // Compute exact heights of Polaroid top edge and branch hook above it
+      const yTop = y + halfCos;
+      const anchorY = yTop + HOOK_DROP;
+
+      // True outer fir needle tips extend ~0.35-0.38 past getTreeRadiusAt(y):
+      // Embed wooden twig root deep inside canopy, mount brass hook at real branch tip,
+      // and hang Polaroid just outside the longest needle tips so zero branches pierce any photo!
+      const anchorR = Math.max(0.18, getTreeRadiusAt(anchorY) - 0.22);
+      const hookR = getTreeRadiusAt(anchorY) + 0.26;
+      const cardTopR = getTreeRadiusAt(yTop) + 0.42 + (i % 2 === 0 ? 0.02 : 0);
+
+      // Non-swaying branch mount group positioned at the embedded twig root
+      const mountGroup = new THREE.Group();
+      mountGroup.position.set(dirX * anchorR, anchorY, dirZ * anchorR);
+      mountGroup.rotation.y = Math.atan2(dirX, dirZ);
+
+      // Local Z offset of brass branch hook & Polaroid top edge
+      const hookZ = hookR - anchorR;
+      const cardTopZ = cardTopR - anchorR;
+
+      // 1. Real sturdy wooden twig reaching out from inside the tree to the outer tip hook
+      const twigPts = [
+        new THREE.Vector3(0, 0.02, -0.10),
+        new THREE.Vector3(0, 0.01, hookZ * 0.5),
+        new THREE.Vector3(0, 0, hookZ + 0.02),
+      ];
+      const twigGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(twigPts), 6, 0.016, 5, false);
+      mountGroup.add(new THREE.Mesh(twigGeo, twigMat));
+
+      // Brass eye-hook gripping the branch tip
+      const branchHook = new THREE.Mesh(hookPinGeo, stringMat);
+      branchHook.position.set(0, -0.01, hookZ);
+      branchHook.rotation.y = Math.PI / 2;
+      mountGroup.add(branchHook);
+
+      // 2. Swaying pendulum pivot anchored RIGHT AT THE BRASS BRANCH HOOK (0, -0.01, hookZ)
       const pivot = new THREE.Group();
-      pivot.position.set(
-        Math.cos(angle) * radius,
-        y + STRING_LEN * 0.5 + CARD_H * 0.3,
-        Math.sin(angle) * radius
-      );
-      // Face outward along the radial vector
-      const outwardAngle = Math.atan2(pivot.position.x, pivot.position.z);
-      pivot.rotation.y = outwardAngle;
+      pivot.position.set(0, -0.01, hookZ);
+      mountGroup.add(pivot);
 
-      // Gold hanging string
-      const strMesh = new THREE.Mesh(stringGeo, stringMat);
-      strMesh.position.y = -STRING_LEN / 2;
-      pivot.add(strMesh);
+      // Relative position of Polaroid top clip inside pivot space
+      const clipRelX = 0;
+      const clipRelY = -HOOK_DROP;
+      const clipRelZ = cardTopZ - hookZ;
 
-      // Tiny brass hanging ring + miniature wooden-gold clip clasping the top edge
+      // Graceful curved satin-gold hanging cord tying branch hook straight down to the Polaroid clip
+      const cordPts = [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, clipRelY * 0.52, clipRelZ * 0.58 + 0.018),
+        new THREE.Vector3(clipRelX, clipRelY + 0.015, clipRelZ),
+      ];
+      const cordGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPts), 10, 0.0085, 5, false);
+      pivot.add(new THREE.Mesh(cordGeo, stringMat));
+
+      // Tiny brass hanging ring + mini clothespin clamping the top edge of the Polaroid
       const ring = new THREE.Mesh(ringGeo, stringMat);
-      ring.position.y = -STRING_LEN;
+      ring.position.set(clipRelX, clipRelY + 0.012, clipRelZ);
       pivot.add(ring);
 
       const clip = new THREE.Mesh(clipGeo, clipMat);
-      clip.position.set(0, -STRING_LEN - 0.036, 0.008);
+      clip.position.set(clipRelX, clipRelY - 0.02, clipRelZ + 0.012);
+      clip.rotation.x = CARD_TILT_X;
       pivot.add(clip);
 
       // Front Polaroid canvas texture
@@ -248,11 +295,9 @@ export function createPolaroidGallery() {
 
       const mats = [sideMat, sideMat, sideMat, sideMat, frontMat, backMat];
       const cardMesh = new THREE.Mesh(cardGeo, mats);
-      cardMesh.position.y = -STRING_LEN - CARD_H / 2;
-      // Gentle resting tilt matching tree cone slope so Polaroid sits naturally
-      cardMesh.rotation.x = -0.11;
-      cardMesh.castShadow = true;
-      cardMesh.receiveShadow = true;
+      // Place card center so its top edge sits exactly inside the brass clip!
+      cardMesh.position.set(clipRelX, clipRelY - halfCos, clipRelZ + halfSin);
+      cardMesh.rotation.x = CARD_TILT_X;
       pivot.add(cardMesh);
 
       // Invisible generous hit target for easy click/tap on both desktop & mobile
@@ -267,18 +312,21 @@ export function createPolaroidGallery() {
       pivot.add(hitMesh);
       hitMeshes.push(hitMesh);
 
-      // Slight random natural tilt Z for charming handmade feel
-      const restTiltZ = ((i % 3) - 1) * 0.055;
+      // Subtle charming handmade tilt Z
+      const restTiltZ = ((i % 3) - 1) * 0.04;
       pivot.rotation.z = restTiltZ;
 
       const entry = {
         photo,
         index: i,
+        mountGroup,
         pivot,
         cardMesh,
         canvas,
         frontTex,
         frontMat,
+        cordGeo,
+        twigGeo,
         hitMesh,
         restTiltZ,
         swayPhase: i * 1.37,
@@ -288,9 +336,8 @@ export function createPolaroidGallery() {
         t,
       };
       entries.push(entry);
-      group.add(pivot);
+      group.add(mountGroup);
 
-      // Async load actual image and repaint texture sharply
       if (photo.image) {
         loadImage(photo.image)
           .then((img) => {
@@ -306,9 +353,6 @@ export function createPolaroidGallery() {
     });
   }
 
-  /**
-   * Repaint Polaroid text once custom web fonts finish loading so handwriting renders accurately.
-   */
   function refreshCaptions() {
     entries.forEach((entry) => {
       paintPolaroidFront(entry.canvas, entry.photo, entry.loadedImg);
@@ -321,17 +365,15 @@ export function createPolaroidGallery() {
       const isHovered = e.index === hoveredIndex;
       const isFocused = e.index === focusedIndex;
 
-      // Gentle breeze sway around top hook pivot (slow down while focused/hovered)
-      const swayAmp = isFocused || isHovered ? 0.012 : 0.052;
+      // Gentle breeze sway around the branch hook without swinging backward into branches
+      const swayAmp = isFocused || isHovered ? 0.008 : 0.028;
       e.pivot.rotation.z = e.restTiltZ + Math.sin(elapsed * e.swaySpeed + e.swayPhase) * swayAmp;
-      e.cardMesh.rotation.x = -0.11 + Math.cos(elapsed * (e.swaySpeed * 0.7) + e.swayPhase) * (swayAmp * 0.45);
+      e.pivot.rotation.x = Math.cos(elapsed * (e.swaySpeed * 0.7) + e.swayPhase) * (swayAmp * 0.25);
 
-      // Scale pop on hover
-      const targetScale = isFocused ? 1.12 : isHovered ? 1.14 : 1.0;
+      const targetScale = isFocused ? 1.1 : isHovered ? 1.12 : 1.0;
       e.currentScale += (targetScale - e.currentScale) * Math.min(1, dt * 10);
       e.cardMesh.scale.setScalar(e.currentScale);
 
-      // Soft internal paper warmth when lit so photos look luminous against dark pine without blooming
       const lit = THREE.MathUtils.smoothstep(litProgress, Math.max(0, e.t * 0.7), Math.min(1, e.t * 0.7 + 0.25));
       const targetEmissive = isHovered || isFocused ? 0.42 : 0.08 + lit * 0.24;
       e.frontMat.emissiveIntensity += (targetEmissive - e.frontMat.emissiveIntensity) * Math.min(1, dt * 8);
@@ -339,7 +381,7 @@ export function createPolaroidGallery() {
   }
 
   /**
-   * Computes an ideal world-space camera position & lookAt target facing straight onto Polaroid #index.
+   * Computes an ideal world-space camera position looking straight onto the tilted Polaroid face.
    */
   function getFocusTransform(index) {
     const e = entries[index];
@@ -347,13 +389,12 @@ export function createPolaroidGallery() {
 
     group.updateMatrixWorld(true);
     const cardWorldPos = new THREE.Vector3();
+    const cardWorldQuat = new THREE.Quaternion();
     e.cardMesh.getWorldPosition(cardWorldPos);
+    e.cardMesh.getWorldQuaternion(cardWorldQuat);
 
-    const outward = new THREE.Vector3(cardWorldPos.x, 0, cardWorldPos.z).normalize();
-    const camPos = cardWorldPos
-      .clone()
-      .addScaledVector(outward, 2.35)
-      .add(new THREE.Vector3(0, 0.08, 0));
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(cardWorldQuat).normalize();
+    const camPos = cardWorldPos.clone().addScaledVector(normal, 2.25);
 
     return {
       cameraPosition: camPos,

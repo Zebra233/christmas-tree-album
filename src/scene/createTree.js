@@ -389,46 +389,64 @@ function createFacetedStarMesh(outerR, innerR, depth, points, mat) {
   return new THREE.Mesh(geo, mat);
 }
 
-function createStarHaloTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const cx = size / 2;
-  const cy = size / 2;
+/**
+ * Pure analytical float GLSL camera-facing billboard glow for the star topper.
+ * Eliminates 8-bit CanvasTexture alpha/sRGB quantization and premultiplied-alpha black dots
+ * on all GPUs (Metal/Safari/DirectX/ANGLE/SwiftShader). Every RGB component is strictly >= 0.
+ */
+function createStarGlowBillboard(initialColor) {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const uniforms = {
+    uGlowColor: { value: new THREE.Color(initialColor) },
+    uIntensity: { value: 0.15 },
+    uScale: { value: 1.8 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms,
+    vertexShader: `
+      uniform float uScale;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        // Always face camera cleanly right behind the 3D faceted star center
+        vec4 mvOrigin = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        mvOrigin.z -= 0.08;
+        mvOrigin.xy += position.xy * uScale;
+        gl_Position = projectionMatrix * mvOrigin;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uGlowColor;
+      uniform float uIntensity;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv - vec2(0.5);
+        float d = length(p) * 2.0; // 0 center -> 1 quad edge
+        if (d > 1.0) discard;
 
-  const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, size / 2);
-  grad.addColorStop(0, 'rgba(255, 250, 224, 0.92)');
-  grad.addColorStop(0.18, 'rgba(255, 218, 138, 0.45)');
-  grad.addColorStop(0.48, 'rgba(255, 186, 92, 0.11)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+        float mask = smoothstep(1.0, 0.58, d);
+        float core = exp(-d * d * 24.0);
+        float halo = exp(-d * d * 5.2) * 0.44;
 
-  // Delicate ultra-fine photographic 8-point diffraction spikes
-  ctx.save();
-  ctx.translate(cx, cy);
-  for (let i = 0; i < 8; i++) {
-    ctx.rotate(Math.PI / 4);
-    const len = i % 2 === 0 ? 118 : 68;
-    const width = i % 2 === 0 ? 2.6 : 1.5;
-    const rGrad = ctx.createLinearGradient(0, 0, 0, -len);
-    rGrad.addColorStop(0, 'rgba(255, 252, 232, 0.72)');
-    rGrad.addColorStop(1, 'rgba(255, 220, 148, 0)');
-    ctx.fillStyle = rGrad;
-    ctx.beginPath();
-    ctx.moveTo(-width, 0);
-    ctx.lineTo(0, -len);
-    ctx.lineTo(width, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
+        float ang = atan(p.y, p.x);
+        float r = max(length(p), 0.0001);
+        float spikeMain = pow(max(0.0, abs(cos(ang * 2.0))), 64.0) * exp(-r * 6.0) * 0.58;
+        float spikeDiag = pow(max(0.0, abs(cos(ang * 2.0 + 0.785398))), 96.0) * exp(-r * 9.5) * 0.28;
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+        float energy = max(0.0, (core + halo + spikeMain + spikeDiag) * mask * uIntensity);
+        vec3 warmCore = vec3(1.0, 0.97, 0.88);
+        vec3 col = max(vec3(0.0), mix(uGlowColor, warmCore, clamp(core * 0.75 + spikeMain * 0.55, 0.0, 1.0)));
+        // Strict non-negative additive RGB with alpha=1.0 prevents darkening artifacts mathematically
+        gl_FragColor = vec4(col * energy, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  return { mesh, uniforms };
 }
 
 export function createChristmasTree(initialTheme, isMobile) {
@@ -440,7 +458,7 @@ export function createChristmasTree(initialTheme, isMobile) {
   // 1. Plush quilted ivory tree skirt + gold hem hiding the stand
   group.add(createTreeSkirt());
 
-  // 2. Natural slightly tapered woody trunk
+  // 2. Natural slightly tapered woody trunk (tucked cleanly below crown tip so nothing dark pokes under star)
   const barkTex = createBarkTexture();
   const trunkMat = new THREE.MeshStandardMaterial({
     map: barkTex,
@@ -448,10 +466,10 @@ export function createChristmasTree(initialTheme, isMobile) {
     metalness: 0.02,
   });
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.28, TREE_HEIGHT + 0.55, 14),
+    new THREE.CylinderGeometry(0.045, 0.28, TREE_HEIGHT + 0.05, 14),
     trunkMat
   );
-  trunk.position.y = (TREE_HEIGHT + 0.55) / 2;
+  trunk.position.y = (TREE_HEIGHT + 0.05) / 2;
   trunk.castShadow = !isMobile;
   trunk.receiveShadow = true;
   group.add(trunk);
@@ -735,18 +753,9 @@ export function createChristmasTree(initialTheme, isMobile) {
   const spiralGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiralPts), 48, 0.011, 6, false);
   starGroup.add(new THREE.Mesh(spiralGeo, rayMat));
 
-  // Delicate 8-point starburst halo sprite
-  const haloMat = new THREE.SpriteMaterial({
-    map: createStarHaloTexture(),
-    color: new THREE.Color(initialTheme.starGlow),
-    transparent: true,
-    opacity: 0.16,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const haloSprite = new THREE.Sprite(haloMat);
-  haloSprite.scale.set(1.9, 1.9, 1);
-  starGroup.add(haloSprite);
+  // Pure GLSL analytical 8-point starburst glow billboard (zero CanvasTexture black-dot artifacts!)
+  const starGlow = createStarGlowBillboard(initialTheme.starGlow);
+  starGroup.add(starGlow.mesh);
 
   // Invisible generous hit sphere so clicking/tapping the star is effortless
   const starHitMesh = new THREE.Mesh(
@@ -795,7 +804,7 @@ export function createChristmasTree(initialTheme, isMobile) {
     goldStarMat.emissive.lerp(targetGlowColor, k);
     crystalCoreMat.emissive.lerp(targetStarColor, k);
     rayMat.emissive.lerp(targetGlowColor, k);
-    haloMat.color.lerp(targetGlowColor, k);
+    starGlow.uniforms.uGlowColor.value.lerp(targetGlowColor, k);
     boughUniforms.uBulbGlowColor.value.lerp(targetTreeGlow, k);
 
     boughUniforms.uLitProgress.value = litProgress;
@@ -806,10 +815,8 @@ export function createChristmasTree(initialTheme, isMobile) {
     goldStarMat.emissiveIntensity = (0.28 + starLit * 0.95) * twinkle;
     crystalCoreMat.emissiveIntensity = (0.34 + starLit * 1.15) * twinkle;
     rayMat.emissiveIntensity = (0.16 + starLit * 0.65) * twinkle;
-    haloMat.opacity = (0.1 + starLit * 0.44) * (0.94 + 0.08 * Math.sin(elapsed * 2.4) + audioEnergy * 0.14);
-
-    const haloScale = 1.45 + starLit * 0.85 + audioEnergy * 0.25 * starLit;
-    haloSprite.scale.set(haloScale, haloScale, 1);
+    starGlow.uniforms.uIntensity.value = (0.16 + starLit * 0.72) * (0.94 + 0.08 * Math.sin(elapsed * 2.4) + audioEnergy * 0.14);
+    starGlow.uniforms.uScale.value = 1.65 + starLit * 1.05 + audioEnergy * 0.25 * starLit;
 
     starGroup.rotation.y = elapsed * 0.32;
   }
